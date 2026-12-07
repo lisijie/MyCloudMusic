@@ -16,8 +16,8 @@ struct MiniPlayer: View {
                     model.showPlayer = true
                 } label: {
                     HStack(spacing: 10) {
-                        SongArtwork(song: song, cornerRadius: 9)
-                            .frame(width: 42, height: 42)
+                        SongArtwork(song: song, cornerRadius: 11)
+                            .frame(width: 44, height: 44)
                             .overlay(alignment: .bottomTrailing) {
                                 Image(systemName: "waveform")
                                     .font(.system(size: 8, weight: .bold))
@@ -59,7 +59,7 @@ struct MiniPlayer: View {
                     Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText(scheme))
-                        .frame(width: 38, height: 38)
+                        .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -75,31 +75,29 @@ struct MiniPlayer: View {
                     Image(systemName: "list.bullet")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText(scheme))
-                        .frame(width: 34, height: 38)
+                        .frame(width: 38, height: 40)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("miniPlayerQueue")
             }
             .padding(.leading, 8)
-            .padding(.trailing, 6)
-            .padding(.vertical, 6)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+            .padding(.trailing, 8)
+            .padding(.vertical, 7)
+            .floatingGlass(
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous),
+                scheme: scheme
             )
             .overlay(alignment: .bottomLeading) {
                 GeometryReader { geometry in
                     Capsule()
                         .fill(AppTheme.accent)
                         .frame(width: max(0, geometry.size.width * progress), height: 2)
-                        .offset(y: -1)
+                        .offset(y: -0.5)
                 }
                 .frame(height: 2)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 14)
             }
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
             .contentShape(Rectangle())
             .onTapGesture {
                 model.showPlayer = true
@@ -130,29 +128,51 @@ struct MiniPlayer: View {
 struct CustomTabBar: View {
     @Binding var selection: AppModel.Tab
     @Environment(\.colorScheme) private var scheme
+    @Namespace private var selectionNamespace
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(AppModel.Tab.allCases, id: \.self) { tab in
                 Button {
                     if selection == tab {
                         Haptics.tap()
                     } else {
                         Haptics.tap()
-                        withAnimation(.easeOut(duration: 0.18)) {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
                             selection = tab
                         }
                     }
                 } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         Image(systemName: selection == tab ? tab.selectedIcon : tab.icon)
-                            .font(.system(size: 19, weight: selection == tab ? .semibold : .regular))
-                            .frame(height: 22)
+                            .font(.system(size: 18, weight: selection == tab ? .semibold : .medium))
+                            .frame(height: 21)
                         Text(tab.title)
-                            .font(.system(size: 10, weight: selection == tab ? .semibold : .regular))
+                            .font(.system(size: 9.5, weight: selection == tab ? .semibold : .medium))
                     }
                     .foregroundStyle(selection == tab ? AppTheme.accent : AppTheme.secondaryText(scheme))
                     .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background {
+                        if selection == tab {
+                            Capsule()
+                                .fill(
+                                    scheme == .dark
+                                        ? Color.white.opacity(0.10)
+                                        : Color.black.opacity(0.055)
+                                )
+                                .overlay {
+                                    Capsule()
+                                        .strokeBorder(
+                                            scheme == .dark
+                                                ? Color.white.opacity(0.08)
+                                                : Color.white.opacity(0.55),
+                                            lineWidth: 0.7
+                                        )
+                                }
+                                .matchedGeometryEffect(id: "selectedTab", in: selectionNamespace)
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -161,14 +181,8 @@ struct CustomTabBar: View {
                 .accessibilityAddTraits(selection == tab ? [.isSelected, .isButton] : .isButton)
             }
         }
-        .padding(.top, 7)
-        .padding(.bottom, 2)
-        .frame(height: 52)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(AppTheme.separator(scheme))
-                .frame(height: 0.5)
-        }
+        .padding(4)
+        .floatingGlass(in: Capsule(), scheme: scheme)
     }
 }
 
@@ -178,22 +192,53 @@ struct BottomChrome: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             if model.player.currentSong != nil {
                 MiniPlayer()
-                    .padding(.horizontal, 10)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             CustomTabBar(selection: $selection)
         }
-        .padding(.top, 6)
-        .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(AppTheme.background(scheme).opacity(scheme == .dark ? 0.78 : 0.62))
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: model.player.currentSong?.id)
+    }
+}
+
+private struct FloatingGlassModifier<Shape: InsettableShape>: ViewModifier {
+    let shape: Shape
+    let scheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .background(
+                (scheme == .dark ? Color.black.opacity(0.18) : Color.white.opacity(0.50)),
+                in: shape
+            )
+            .overlay {
+                shape.strokeBorder(
+                    scheme == .dark
+                        ? Color.white.opacity(0.14)
+                        : Color.white.opacity(0.82),
+                    lineWidth: 0.8
+                )
             }
-            .ignoresSafeArea(edges: .bottom)
-        }
+            .shadow(
+                color: Color.black.opacity(scheme == .dark ? 0.28 : 0.12),
+                radius: 18,
+                y: 8
+            )
+    }
+}
+
+private extension View {
+    func floatingGlass<Shape: InsettableShape>(
+        in shape: Shape,
+        scheme: ColorScheme
+    ) -> some View {
+        modifier(FloatingGlassModifier(shape: shape, scheme: scheme))
     }
 }
 

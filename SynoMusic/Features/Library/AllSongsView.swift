@@ -107,13 +107,12 @@ struct AllSongsView: View {
                     )
                     .padding(.top, 24)
                 } else {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
                             SongRow(
                                 song: song,
                                 context: songs,
                                 index: index + 1,
-                                showCover: false,
                                 showAlbum: true
                             )
                             if song.id != songs.last?.id {

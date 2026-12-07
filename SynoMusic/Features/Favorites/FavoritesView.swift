@@ -21,7 +21,7 @@ struct FavoritesView: View {
                     EmptyStateView(
                         icon: "heart",
                         title: "还没有喜欢的歌曲",
-                        message: "在歌曲列表点击爱心，把喜欢的音乐收进这里。",
+                        message: "从歌曲菜单或播放页添加喜欢，把心动旋律收进这里。",
                         actionTitle: "去发现音乐",
                         action: { withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .home } }
                     )
@@ -110,13 +110,12 @@ struct FavoritesView: View {
     }
 
     private var songList: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(Array(filtered.enumerated()), id: \.element.id) { index, song in
                 SongRow(
                     song: song,
                     context: filtered,
                     index: index + 1,
-                    showCover: false,
                     showAlbum: true
                 )
                 if song.id != filtered.last?.id {

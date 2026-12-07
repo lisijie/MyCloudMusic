@@ -70,14 +70,13 @@ struct ArtistDetailView: View {
     private var topSongs: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "热门歌曲")
-            VStack(spacing: 0) {
+            LazyVStack(spacing: 0) {
                 let top = Array(songs.prefix(10))
                 ForEach(Array(top.enumerated()), id: \.element.id) { index, song in
                     SongRow(
                         song: song,
                         context: songs,
                         index: index + 1,
-                        showCover: false,
                         showAlbum: true
                     )
                     if song.id != top.last?.id {
@@ -143,9 +142,9 @@ struct ArtistSongsView: View {
                     Spacer()
                 }
 
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                        SongRow(song: song, context: songs, index: index + 1, showCover: false, showAlbum: true)
+                        SongRow(song: song, context: songs, index: index + 1, showAlbum: true)
                         if song.id != songs.last?.id {
                             Divider().overlay(AppTheme.separator(scheme))
                         }

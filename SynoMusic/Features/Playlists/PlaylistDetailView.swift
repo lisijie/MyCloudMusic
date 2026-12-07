@@ -81,7 +81,9 @@ struct AllAlbumsView: View {
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                         ForEach(albums) { album in
-                            NavigationLink(value: Route.album(album)) {
+                            NavigationLink {
+                                AlbumDetailView(album: album)
+                            } label: {
                                 AllAlbumTile(album: album)
                             }
                             .buttonStyle(.plain)
@@ -131,6 +133,7 @@ private struct AllAlbumTile: View {
                 .foregroundStyle(AppTheme.secondaryText(scheme))
                 .lineLimit(1)
         }
+        .contentShape(Rectangle())
     }
 }
 
@@ -189,13 +192,12 @@ struct SmartSongCollectionView: View {
                     )
                     .padding(.top, 8)
                 } else {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(displaySongs.enumerated()), id: \.element.id) { index, song in
                             SongRow(
                                 song: song,
                                 context: displaySongs,
                                 index: index + 1,
-                                showCover: false,
                                 showAlbum: true
                             )
                             if song.id != displaySongs.last?.id {
@@ -308,7 +310,7 @@ struct PlaylistDetailView: View {
                         icon: "music.note.list",
                         title: "歌单里还没有歌曲",
                         message: playlist.isFavorites
-                            ? "在歌曲列表点击爱心，把喜欢的音乐收进这里。"
+                            ? "从歌曲菜单或播放页添加喜欢，把心动旋律收进这里。"
                             : isLocal
                                 ? "从曲库挑选一些歌曲，组成属于你的播放顺序。"
                                 : "在群晖 Audio Station 中为这个歌单添加歌曲后，重新进入即可看到。",
@@ -479,13 +481,12 @@ struct PlaylistDetailView: View {
     }
 
     private var songList: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(Array(displaySongs.enumerated()), id: \.element.id) { index, song in
                 SongRow(
                     song: song,
                     context: displaySongs,
                     index: index + 1,
-                    showCover: false,
                     showAlbum: true,
                     playlistID: isLocal ? currentPlaylist.id : nil
                 )

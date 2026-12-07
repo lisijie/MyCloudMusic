@@ -226,10 +226,13 @@ final class AppModel {
         }
     }
 
-    /// QA / screenshot helper: `-autoplay` starts a demo track and
-    /// `-openPlayer` opens the full player after the first frame.
+    /// QA / screenshot helper: `-favorites` selects the favorites tab,
+    /// `-autoplay` starts a demo track, and `-openPlayer` opens the full player.
     private func handlePreviewArguments() {
         let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-favorites") {
+            selectedTab = .favorites
+        }
         guard arguments.contains("-autoplay"), !library.songs.isEmpty else { return }
         let song = library.songs.first { $0.id == "demo-7" } ?? library.songs[0]
         play(song, context: library.songs)

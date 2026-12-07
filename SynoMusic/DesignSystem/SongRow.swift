@@ -7,7 +7,7 @@ struct SongRow: View {
     var index: Int?
     var showCover: Bool = true
     var showAlbum: Bool = false
-    var showFavorite: Bool = true
+    var showFavorite: Bool = false
     var showMenu: Bool = true
     var showDuration: Bool = true
     var playlistID: String?
@@ -22,12 +22,24 @@ struct SongRow: View {
         HStack(spacing: 12) {
             if let index {
                 Text(String(format: "%02d", index))
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(isCurrent ? AppTheme.accent : AppTheme.tertiaryText(scheme))
-                    .frame(width: 26, alignment: .center)
-            } else if showCover {
-                SongArtwork(song: song, cornerRadius: 9)
+                    .frame(width: 22, alignment: .center)
+            }
+
+            if showCover {
+                SongArtwork(song: song, cornerRadius: 12)
                     .frame(width: 48, height: 48)
+                    .overlay(alignment: .bottomTrailing) {
+                        if isCurrent {
+                            Image(systemName: model.player.isPlaying ? "waveform" : "pause.fill")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 20, height: 20)
+                                .background(AppTheme.accent, in: Circle())
+                                .padding(3)
+                        }
+                    }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -52,16 +64,19 @@ struct SongRow: View {
                 .font(.system(size: 12))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
             }
+            .layoutPriority(1)
 
             Spacer(minLength: 4)
 
-            if isCurrent {
-                EqualizerBars(color: model.player.isPlaying ? AppTheme.accent : AppTheme.tertiaryText(scheme))
-                    .padding(.trailing, 2)
-            } else if showDuration {
+            if showDuration {
                 Text(song.durationText)
-                    .font(.system(size: 11, design: .rounded).monospacedDigit())
+                    .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    .frame(width: 36, alignment: .trailing)
+            }
+
+            if isCurrent && !showCover {
+                EqualizerBars(color: model.player.isPlaying ? AppTheme.accent : AppTheme.tertiaryText(scheme))
             }
 
             if showFavorite {
@@ -125,15 +140,31 @@ struct SongRow: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(AppTheme.tertiaryText(scheme))
-                        .frame(width: 26, height: 32)
+                        .frame(width: 30, height: 36)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("更多操作")
             }
         }
-        .padding(.vertical, 6)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 7)
+        .background {
+            if isCurrent {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                AppTheme.accent.opacity(0.10),
+                                AppTheme.accent.opacity(0.035)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             Haptics.tap()
@@ -141,6 +172,7 @@ struct SongRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(song.title)，\(song.unknownSafeArtist)")
+        .accessibilityHint("轻点播放，更多操作可用于加入喜欢、歌单或播放队列")
         .accessibilityIdentifier("songRow-\(song.id)")
         .accessibilityAddTraits(.isButton)
     }
