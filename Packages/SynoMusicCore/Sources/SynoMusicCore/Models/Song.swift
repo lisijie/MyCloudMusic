@@ -1,0 +1,98 @@
+import Foundation
+
+/// A track that lives in the Synology Audio Station library (or in Demo mode).
+public struct Song: Identifiable, Codable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+    public var artist: String
+    public var album: String
+    public var albumArtist: String
+    public var duration: TimeInterval
+    public var trackNumber: Int
+    public var discNumber: Int
+    public var year: Int?
+    public var genre: String
+    public var fileExtension: String
+    public var bitrate: Int
+    public var codec: String
+    public var rating: Int
+    /// The Audio Station song id used for cover art. Usually `id`.
+    public var coverID: String?
+    /// Local-only demo asset, when playback should not hit the NAS.
+    public var localAssetName: String?
+    public var addedAt: Date?
+
+    public init(
+        id: String,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String? = nil,
+        duration: TimeInterval = 0,
+        trackNumber: Int = 0,
+        discNumber: Int = 0,
+        year: Int? = nil,
+        genre: String = "",
+        fileExtension: String = "",
+        bitrate: Int = 0,
+        codec: String = "",
+        rating: Int = 0,
+        coverID: String? = nil,
+        localAssetName: String? = nil,
+        addedAt: Date? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.albumArtist = albumArtist ?? artist
+        self.duration = duration
+        self.trackNumber = trackNumber
+        self.discNumber = discNumber
+        self.year = year
+        self.genre = genre
+        self.fileExtension = fileExtension
+        self.bitrate = bitrate
+        self.codec = codec
+        self.rating = rating
+        self.coverID = coverID
+        self.localAssetName = localAssetName
+        self.addedAt = addedAt
+    }
+
+    public var unknownSafeTitle: String { title.isEmpty ? "未知歌曲" : title }
+    public var unknownSafeArtist: String { artist.isEmpty ? "未知歌手" : artist }
+    public var unknownSafeAlbum: String { album.isEmpty ? "未知专辑" : album }
+
+    /// Stable key shared by songs of the same album.
+    public var albumKey: String {
+        let owner = albumArtist.isEmpty ? artist : albumArtist
+        return owner.lowercased() + "|" + album.lowercased()
+    }
+
+    public var durationText: String { TimeFormatting.duration(duration) }
+
+    public var qualityBadge: String? {
+        if bitrate >= 900 { return "无损" }
+        if bitrate >= 320 { return "HQ" }
+        if bitrate > 0 { return "\(bitrate)k" }
+        return nil
+    }
+
+    public var isLikelyLossless: Bool {
+        bitrate >= 900 || ["flac", "alac", "wav", "aiff", "ape", "dsf"].contains(fileExtension.lowercased())
+    }
+}
+
+extension Song {
+    /// Filter helper used by the inline search on long lists.
+    public func matches(_ keyword: String) -> Bool {
+        let needle = keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return true }
+        return title.lowercased().contains(needle)
+            || artist.lowercased().contains(needle)
+            || album.lowercased().contains(needle)
+            || albumArtist.lowercased().contains(needle)
+            || genre.lowercased().contains(needle)
+    }
+}

@@ -1,0 +1,315 @@
+import SwiftUI
+import SynoMusicCore
+
+struct SearchView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @State private var query = ""
+    @FocusState private var focused: Bool
+
+    private var results: SearchResults {
+        model.searchResults(for: query)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                searchBar
+
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    recentSearches
+                } else if results.isEmpty {
+                    EmptyStateView(
+                        icon: "magnifyingglass",
+                        title: "没有找到「\(query)」",
+                        message: "试试歌曲名、歌手或专辑名。"
+                    )
+                    Spacer()
+                } else {
+                    resultsList
+                }
+            }
+            .padding(.top, 8)
+            .background(AppTheme.background(scheme).ignoresSafeArea())
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: Route.self) { route in
+                RouteView(route: route)
+            }
+            .task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                focused = true
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(AppTheme.tertiaryText(scheme))
+                TextField("搜索音乐、歌手、歌单", text: $query)
+                    .focused($focused)
+                    .accessibilityIdentifier("searchField")
+                    .font(.system(size: 15))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit {
+                        model.addSearchTerm(query)
+                        focused = false
+                    }
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 13)
+            .frame(height: 40)
+            .background(AppTheme.elevated(scheme))
+            .clipShape(Capsule())
+
+            Button("取消") { close() }
+                .font(.system(size: 14))
+                .foregroundStyle(AppTheme.secondaryText(scheme))
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private var recentSearches: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if !model.searchHistory.isEmpty {
+                    HStack {
+                        Text("最近搜索")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(AppTheme.primaryText(scheme))
+                        Spacer()
+                        Button {
+                            model.clearSearchHistory()
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                                .foregroundStyle(AppTheme.tertiaryText(scheme))
+                        }
+                    }
+
+                    FlowLayout(spacing: 8) {
+                        ForEach(model.searchHistory, id: \.self) { term in
+                            Button {
+                                query = term
+                                model.addSearchTerm(term)
+                            } label: {
+                                Text(term)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(AppTheme.primaryText(scheme))
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 8)
+                                    .background(AppTheme.elevated(scheme))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("探索你的音乐库")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AppTheme.primaryText(scheme))
+                    ForEach(suggestions, id: \.self) { suggestion in
+                        Button {
+                            query = suggestion
+                            model.addSearchTerm(suggestion)
+                        } label: {
+                            HStack {
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(AppTheme.accent)
+                                    .frame(width: 28, height: 28)
+                                    .background(AppTheme.accent.opacity(0.10))
+                                    .clipShape(Circle())
+                                Text(suggestion)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(AppTheme.primaryText(scheme))
+                                Spacer()
+                                Image(systemName: "arrow.up.left")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(AppTheme.tertiaryText(scheme))
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Spacer(minLength: 20)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+        }
+    }
+
+    private var resultsList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                if !results.songs.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        resultHeader("单曲", count: results.songs.count)
+                        VStack(spacing: 0) {
+                            ForEach(Array(results.songs.prefix(40))) { song in
+                                SongRow(song: song, context: results.songs, showAlbum: true, showDuration: false)
+                                if song.id != results.songs.prefix(40).last?.id {
+                                    Divider().overlay(AppTheme.separator(scheme))
+                                }
+                            }
+                        }
+                        if results.songs.count > 40 {
+                            Text("仅显示前 40 首，输入更精确的关键词试试")
+                                .font(.system(size: 11))
+                                .foregroundStyle(AppTheme.tertiaryText(scheme))
+                        }
+                    }
+                }
+
+                if !results.artists.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        resultHeader("歌手", count: results.artists.count)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 16) {
+                                ForEach(results.artists) { artist in
+                                    NavigationLink(value: Route.artist(artist)) {
+                                        ArtistCircleCard(artist: artist, size: 62)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !results.albums.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        resultHeader("专辑", count: results.albums.count)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .top, spacing: 14) {
+                                ForEach(results.albums) { album in
+                                    NavigationLink(value: Route.album(album)) {
+                                        AlbumCard(album: album, width: 122)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !results.playlists.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        resultHeader("歌单", count: results.playlists.count)
+                        ForEach(results.playlists) { playlist in
+                            NavigationLink(value: Route.playlist(playlist)) {
+                                HStack(spacing: 12) {
+                                    PlaylistCoverArt(playlist: playlist, size: 50, cornerRadius: 10)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(playlist.displayName)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(AppTheme.primaryText(scheme))
+                                        Text("\(playlist.songCount) 首 · 歌单")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(AppTheme.secondaryText(scheme))
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(AppTheme.tertiaryText(scheme))
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 30)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func resultHeader(_ title: String, count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(AppTheme.primaryText(scheme))
+            Text("\(count)")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(AppTheme.tertiaryText(scheme))
+        }
+    }
+
+    private var suggestions: [String] {
+        var items: [String] = []
+        if let artist = model.popularArtists.first { items.append(artist.name) }
+        if let album = model.albums.first { items.append(album.name) }
+        if let song = model.songs.first { items.append(song.title) }
+        if let genre = model.songs.compactMap({ $0.genre.isEmpty ? nil : $0.genre }).first {
+            items.append(genre)
+        }
+        return Array(Set(items)).sorted()
+    }
+
+    private func close() {
+        model.addSearchTerm(query)
+        focused = false
+        dismiss()
+    }
+}
+
+/// A simple wrapping layout for recent-search chips.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth, x > 0 {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth.isFinite ? maxWidth : x, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x + size.width > bounds.maxX, x > bounds.minX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}

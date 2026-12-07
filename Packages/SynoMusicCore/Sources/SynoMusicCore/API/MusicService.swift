@@ -1,0 +1,66 @@
+import Foundation
+
+/// Abstraction over a real Synology Audio Station and the offline demo library.
+public protocol MusicService: Sendable {
+    var isDemo: Bool { get }
+
+    func fetchSongsPage(offset: Int, limit: Int) async throws -> SongPage
+    func fetchPlaylists() async throws -> [Playlist]
+    func fetchPlaylistSongs(id: String) async throws -> [Song]
+    func fetchLyrics(for song: Song) async throws -> Lyrics?
+    func coverURL(for song: Song) async -> URL?
+    func streamSource(for song: Song) async throws -> StreamSource
+    /// A short server description shown in settings, e.g. "DS920+ · DSM 7.2".
+    func serverDescription() async -> String?
+}
+
+public extension MusicService {
+    func serverDescription() async -> String? { nil }
+}
+
+public actor LiveMusicService: MusicService {
+    private let client: SynologyClient
+
+    public init(client: SynologyClient) {
+        self.client = client
+    }
+
+    public nonisolated var isDemo: Bool { false }
+
+    public func fetchSongsPage(offset: Int, limit: Int) async throws -> SongPage {
+        let data = try await client.fetchSongs(offset: offset, limit: limit)
+        return SynologyParser.parseSongPage(data)
+    }
+
+    public func fetchPlaylists() async throws -> [Playlist] {
+        let data = try await client.fetchPlaylists()
+        return SynologyParser.parsePlaylists(data)
+    }
+
+    public func fetchPlaylistSongs(id: String) async throws -> [Song] {
+        let data = try await client.fetchPlaylistSongs(id: id)
+        return SynologyParser.parsePlaylistSongs(data)
+    }
+
+    public func fetchLyrics(for song: Song) async throws -> Lyrics? {
+        guard let text = try await client.fetchLyrics(songID: song.id), !text.isEmpty else { return nil }
+        let parsed = LRCParser.parse(text)
+        return parsed.isEmpty ? nil : parsed
+    }
+
+    public func coverURL(for song: Song) async -> URL? {
+        try? await client.coverURL(for: song.coverID ?? song.id)
+    }
+
+    public func streamSource(for song: Song) async throws -> StreamSource {
+        try await client.streamURL(for: song.id)
+    }
+
+    public func serverDescription() async -> String? {
+        guard let info = try? await client.audioStationInfo() else { return nil }
+        let version = info.firstNonEmptyString("version_string", "version")
+        let model = info.firstNonEmptyString("model")
+        let parts = [model, version.map { "Audio Station \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}

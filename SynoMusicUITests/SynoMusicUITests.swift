@@ -1,0 +1,124 @@
+import XCTest
+
+final class SynoMusicUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+    }
+
+    override func tearDownWithError() throws {
+        app = nil
+    }
+
+    func testDemoBrowsePlayAndManage() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20), "Home screen should load in demo mode")
+        snap("01-home")
+
+        // Search
+        app.buttons["homeSearch"].tap()
+        let searchField = app.textFields["searchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10))
+        searchField.tap()
+        searchField.typeText("Midnight")
+        XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-7"].waitForExistence(timeout: 10))
+        app.keyboards.buttons["Search"].tap()
+        sleep(1)
+        snap("08-search")
+        app.buttons["取消"].tap()
+
+        // Playlists tab
+        app.buttons["tab-playlists"].tap()
+        XCTAssertTrue(app.staticTexts["我的歌单"].waitForExistence(timeout: 10))
+        snap("02-playlists")
+
+        let playlist = app.descendants(matching: .any)["gridPlaylist-demo-playlist-1"]
+        XCTAssertTrue(playlist.waitForExistence(timeout: 10))
+        playlist.tap()
+        XCTAssertTrue(app.staticTexts["深夜驾驶"].waitForExistence(timeout: 10))
+        snap("03-playlist-detail")
+
+        let songRow = app.descendants(matching: .any)["songRow-demo-7"]
+        XCTAssertTrue(songRow.waitForExistence(timeout: 10))
+        songRow.tap()
+
+        let openPlayer = app.descendants(matching: .any)["openPlayerButton"].firstMatch
+        XCTAssertTrue(openPlayer.waitForExistence(timeout: 15), "Mini player should appear after playing a song")
+        snap("04-mini-player")
+        openPlayer.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["playPauseButton"].waitForExistence(timeout: 15), "Full player should open")
+        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 25), "Demo audio should start playing")
+        snap("05-player")
+
+        app.descendants(matching: .any)["lyricsToggle"].firstMatch.tap()
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["Headlights carve the empty road"].waitForExistence(timeout: 8), "Lyrics should load from the service")
+        snap("06-lyrics")
+
+        app.descendants(matching: .any)["queueButton"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["播放队列"].waitForExistence(timeout: 10))
+        snap("07-queue")
+        app.buttons["完成"].tap()
+
+        app.descendants(matching: .any)["playerClose"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["tab-favorites"].waitForExistence(timeout: 10))
+
+        // Favorites
+        app.buttons["tab-favorites"].tap()
+        XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
+        snap("09-favorites")
+
+        // Artists
+        app.buttons["tab-artists"].tap()
+        XCTAssertTrue(app.staticTexts["歌手"].waitForExistence(timeout: 10))
+        snap("10-artists")
+        app.swipeUp()
+        let artistRow = app.descendants(matching: .any)["artistRow-晚风电台"]
+        if artistRow.waitForExistence(timeout: 5) {
+            artistRow.tap()
+            XCTAssertTrue(app.staticTexts["热门歌曲"].waitForExistence(timeout: 10))
+            snap("11-artist-detail")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+
+        // Profile + login
+        app.buttons["tab-profile"].tap()
+        XCTAssertTrue(app.staticTexts["我的"].waitForExistence(timeout: 10))
+        snap("12-profile")
+        app.swipeUp()
+        app.buttons["serverRow"].tap()
+        XCTAssertTrue(app.staticTexts["连接你的音乐库"].waitForExistence(timeout: 10))
+        snap("13-login")
+        app.buttons["取消"].tap()
+    }
+
+    func testOnboardingFlow() throws {
+        app.terminate()
+        app.launchArguments = ["-reset"]
+        app.launch()
+        XCTAssertTrue(app.buttons["连接我的群晖"].waitForExistence(timeout: 15), "Welcome screen should appear")
+        snap("14-welcome")
+        app.buttons["连接我的群晖"].tap()
+        XCTAssertTrue(app.staticTexts["连接你的音乐库"].waitForExistence(timeout: 10), "Login sheet should appear")
+        snap("15-login")
+        app.buttons["取消"].tap()
+    }
+
+    func testFavoritesFirstScreen() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["tab-favorites"].tap()
+        XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
+        snap("01-favorites")
+    }
+
+    private func snap(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

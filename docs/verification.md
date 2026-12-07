@@ -1,0 +1,100 @@
+# 验证记录
+
+日期：2026-12-07（Asia/Shanghai）
+环境：macOS 27.2、Xcode 27.2 (27B52)、iOS 27.2 Simulator、iPhone 18 Pro / iPhone 17e
+
+## 1. 核心逻辑单元测试
+
+```bash
+cd Packages/SynoMusicCore
+swift test
+```
+
+结果：**37 tests, 0 failures**。
+
+覆盖：Audio Station JSON 解析（歌曲、歌单、歌词、API Info、错误码）、请求 URL/表单编码、播放队列（下一首、上一首、随机、循环、插入下一首、移除）、LRC 歌词解析与定位、本地喜欢/最近播放持久化、损坏文件恢复、每日推荐稳定性、拼音首字母分组、演示音频 WAV 头有效性。
+
+## 2. iOS App 构建
+
+```bash
+xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/DerivedData \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+```
+
+结果：`BUILD SUCCEEDED`（Debug-iphonesimulator，iOS 17.0 deployment target）。
+
+同时验证了真机 Release 编译（未签名）：
+
+```bash
+xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
+  -destination 'generic/platform=iOS' -configuration Release \
+  -derivedDataPath build/DerivedData \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+```
+
+结果：`BUILD SUCCEEDED`（arm64-apple-ios17.0）。
+
+构建产物 Info.plist 检查：
+
+- `CFBundleDisplayName` = 汐音
+- `MinimumOSVersion` = 17.0
+- `UIBackgroundModes` = audio
+- `NSLocalNetworkUsageDescription` 已配置
+- `UILaunchScreen` = LaunchBackground
+
+## 3. UI 自动化测试
+
+```bash
+xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -resultBundlePath TestResults.xcresult test
+```
+
+结果：**3 tests, 0 failures**。
+
+- `testDemoBrowsePlayAndManage`
+  - 首页加载「每日推荐」
+  - 搜索 “Midnight” 得到歌曲/专辑结果
+  - 进入歌单「深夜驾驶」，展示 6 首歌曲
+  - 点击播放，出现迷你播放器并进入全屏播放器
+  - 演示音频真实播放（播放进度 0:04 → 0:05）
+  - 切换歌词，成功加载 “Headlights carve the empty road”
+  - 打开播放队列
+  - 进入「喜欢」「歌手」「歌手详情」「我的」，打开 NAS 登录页
+- `testFavoritesFirstScreen`
+- `testOnboardingFlow`（`-reset`）：欢迎页 → 登录页
+
+## 4. 网络层端到端探针
+
+```bash
+python3 Scripts/mock_nas.py --port 18080 &
+swift run --package-path Packages/SynoMusicCore SynoMusicProbe \
+  http://127.0.0.1:18080 tester secret
+```
+
+实际输出：
+
+```
+LOGIN sid=MOCK-SID-123 token=MOCK-TOKEN-456
+SONGS total=3 page1=2 first=夜航
+SONGS page2=1
+PLAYLISTS count=2 first=深夜驾驶
+PLAYLIST_SONGS count=2 first=Midnight Drive
+LYRICS lines=4
+COVER status=200 bytes=83
+STREAM status=200 bytes=44144 riff=true sidParam=true
+SERVER MockStation · Audio Station 7.0.1
+PROBE_OK
+```
+
+验证了：API Info 发现、登录（sid + SynoToken）、分页、歌单列表/歌单歌曲、歌词、封面下载、音频流下载（URL 中带 `_sid`）、退出登录。
+
+## 5. 截图
+
+- 浅色：`docs/screenshots/`
+- 深色：`docs/screenshots-dark/`
+- iPhone 17e 小屏适配：`docs/screenshots/iphone-17e-home.jpg`
+
+说明：本机没有可用的真实群晖 NAS 凭据，因此真实硬件连接需要在用户环境中完成；网络协议层已用协议一致的 mock 服务端做了端到端验证。
