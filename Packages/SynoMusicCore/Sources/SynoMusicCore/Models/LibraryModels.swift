@@ -55,6 +55,7 @@ public struct Playlist: Identifiable, Codable, Hashable, Sendable {
         case normal
         case smart
         case favorites
+        case local
         case demo
     }
 
@@ -82,6 +83,7 @@ public struct Playlist: Identifiable, Codable, Hashable, Sendable {
     }
 
     public var isFavorites: Bool { kind == .favorites }
+    public var isLocal: Bool { kind == .local }
     public var displayName: String { name.isEmpty ? "未命名歌单" : name }
 }
 

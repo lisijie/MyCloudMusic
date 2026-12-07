@@ -2,10 +2,24 @@ import SwiftUI
 import SynoMusicCore
 
 struct ServerLoginView: View {
+    private enum ConnectionMethod: String, CaseIterable {
+        case quickConnect
+        case address
+
+        var title: String {
+            switch self {
+            case .quickConnect: return "QuickConnect"
+            case .address: return "服务器地址"
+            }
+        }
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
+    @State private var connectionMethod: ConnectionMethod = .quickConnect
+    @State private var quickConnectID = ""
     @State private var host = ""
     @State private var port = "5000"
     @State private var useHTTPS = false
@@ -95,45 +109,84 @@ struct ServerLoginView: View {
 
     private var addressSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("NAS 地址")
-            VStack(spacing: 0) {
-                fieldRow(icon: "network", label: "地址") {
-                    TextField("192.168.1.10 或 nas.local", text: $host)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .multilineTextAlignment(.trailing)
-                }
-                divider
-                fieldRow(icon: "number", label: "端口") {
-                    TextField("5000", text: $port)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
-                }
-                divider
-                HStack {
-                    Label("使用 HTTPS", systemImage: "lock")
-                        .font(.system(size: 14))
-                        .foregroundStyle(AppTheme.primaryText(scheme))
-                    Spacer()
-                    Toggle("", isOn: $useHTTPS)
-                        .labelsHidden()
-                        .tint(AppTheme.accent)
-                        .onChange(of: useHTTPS) { _, newValue in
-                            if port == "5000" || port == "5001" {
-                                port = newValue ? "5001" : "5000"
-                            }
-                        }
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-            }
-            .appCard(scheme)
+            sectionTitle("连接方式")
 
-            Text("在 DSM「控制面板 → 网络 → DSM 端口」可以查看实际端口。")
-                .font(.system(size: 11))
-                .foregroundStyle(AppTheme.tertiaryText(scheme))
-                .padding(.leading, 4)
+            Picker("连接方式", selection: $connectionMethod) {
+                ForEach(ConnectionMethod.allCases, id: \.self) { method in
+                    Text(method.title).tag(method)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(4)
+            .background(AppTheme.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+
+            if connectionMethod == .quickConnect {
+                VStack(spacing: 0) {
+                    fieldRow(icon: "link", label: "QuickConnect ID") {
+                        TextField("例如 my-nas", text: $quickConnectID)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("quickConnectID")
+                    }
+                }
+                .appCard(scheme)
+
+                Text("可在 DSM「控制面板 → 外部访问 → QuickConnect」中查看。国内与国际 QuickConnect 会自动选择，优先尝试局域网直连。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 4)
+
+                if !quickConnectID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   normalizedQuickConnectID(quickConnectID) == nil {
+                    Text("ID 格式不正确，只能包含字母、数字、连字符或下划线。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .padding(.leading, 4)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    fieldRow(icon: "network", label: "地址") {
+                        TextField("192.168.1.10 或 nas.local", text: $host)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    }
+                    divider
+                    fieldRow(icon: "number", label: "端口") {
+                        TextField("5000", text: $port)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    divider
+                    HStack {
+                        Label("使用 HTTPS", systemImage: "lock")
+                            .font(.system(size: 14))
+                            .foregroundStyle(AppTheme.primaryText(scheme))
+                        Spacer()
+                        Toggle("", isOn: $useHTTPS)
+                            .labelsHidden()
+                            .tint(AppTheme.accent)
+                            .onChange(of: useHTTPS) { _, newValue in
+                                if port == "5000" || port == "5001" {
+                                    port = newValue ? "5001" : "5000"
+                                }
+                            }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                }
+                .appCard(scheme)
+
+                Text("在 DSM「控制面板 → 网络 → DSM 端口」可以查看实际端口。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    .padding(.leading, 4)
+            }
         }
     }
 
@@ -211,7 +264,7 @@ struct ServerLoginView: View {
                             Text("允许自签名证书")
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
-                            Text("用于登录与接口请求；自签名证书下的音频串流仍建议改用 HTTP 或受信任证书")
+                            Text(selfSignedCertificateDetail)
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                         }
@@ -317,7 +370,12 @@ struct ServerLoginView: View {
                 .foregroundStyle(AppTheme.secondaryText(scheme))
             tip("已在 DSM 套件中心安装并打开 Audio Station")
             tip("当前 DSM 账号拥有 Audio Station 访问权限")
-            tip("手机与 NAS 处于同一局域网，或已通过 VPN / 反向代理连通")
+            if connectionMethod == .quickConnect {
+                tip("NAS 已启用 QuickConnect，且填写的 ID 与控制面板一致")
+                tip("NAS 保持在线；局域网内会优先直连，外部网络可自动走中继")
+            } else {
+                tip("手机与 NAS 处于同一局域网，或已通过 VPN / 反向代理连通")
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -390,16 +448,36 @@ struct ServerLoginView: View {
     }
 
     private var canConnect: Bool {
-        !host.trimmingCharacters(in: .whitespaces).isEmpty
+        let hasDestination: Bool
+        switch connectionMethod {
+        case .quickConnect:
+            hasDestination = normalizedQuickConnectID(quickConnectID) != nil
+        case .address:
+            hasDestination = !host.trimmingCharacters(in: .whitespaces).isEmpty
+                && Int(port) != nil
+        }
+        return hasDestination
             && !account.trimmingCharacters(in: .whitespaces).isEmpty
             && !password.isEmpty
-            && Int(port) != nil
+    }
+
+    private var selfSignedCertificateDetail: String {
+        if connectionMethod == .quickConnect {
+            return "用于登录与接口请求；自签名证书下的音频串流仍建议改为受信任证书"
+        }
+        return "用于登录与接口请求；自签名证书下的音频串流仍建议改用 HTTP 或受信任证书"
     }
 
     private func prefill() {
         guard !didPrefill else { return }
         didPrefill = true
         guard let config = model.savedConfiguration else { return }
+        if let savedID = config.quickConnectID, !savedID.isEmpty {
+            connectionMethod = .quickConnect
+            quickConnectID = savedID
+        } else {
+            connectionMethod = .address
+        }
         host = config.host
         port = String(config.port)
         useHTTPS = config.useHTTPS
@@ -410,6 +488,25 @@ struct ServerLoginView: View {
     }
 
     private func connect() {
+        if connectionMethod == .quickConnect {
+            guard let id = normalizedQuickConnectID(quickConnectID) else {
+                errorMessage = "QuickConnect ID 格式不正确，请输入 DSM 控制面板中显示的 ID"
+                return
+            }
+            let config = ServerConfiguration(
+                host: id,
+                port: 5001,
+                useHTTPS: true,
+                account: account.trimmingCharacters(in: .whitespacesAndNewlines),
+                allowSelfSignedCertificates: allowSelfSigned,
+                displayName: nil,
+                quickConnectID: id,
+                library: library
+            )
+            performConnect(with: config)
+            return
+        }
+
         var hostValue = host.trimmingCharacters(in: .whitespacesAndNewlines)
         var portValue = Int(port)
         var httpsValue = useHTTPS
@@ -447,6 +544,10 @@ struct ServerLoginView: View {
             displayName: nil,
             library: library
         )
+        performConnect(with: config)
+    }
+
+    private func performConnect(with config: ServerConfiguration) {
         isConnecting = true
         errorMessage = nil
         Task {
@@ -468,6 +569,27 @@ struct ServerLoginView: View {
                 isConnecting = false
             }
         }
+    }
+
+    private func normalizedQuickConnectID(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if value.contains("://"), let url = URL(string: value), let host = url.host {
+            value = host
+        } else {
+            value = value.split(separator: "/", maxSplits: 1).first.map(String.init) ?? value
+        }
+        let lower = value.lowercased()
+        for suffix in [".quickconnect.to", ".quickconnect.cn"] where lower.hasSuffix(suffix) {
+            value = String(value.dropLast(suffix.count))
+        }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        guard !value.isEmpty,
+              value.count <= 64,
+              value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            return nil
+        }
+        return value
     }
 
     private func close() {

@@ -6,6 +6,11 @@ import UIKit
 @MainActor
 @Observable
 final class AppModel {
+    enum LyricsSource: Equatable, Sendable {
+        case audioStation
+        case lrclib
+    }
+
     enum Tab: String, CaseIterable, Hashable {
         case home
         case playlists
@@ -53,6 +58,9 @@ final class AppModel {
     var showOnboarding = false
     var showQueue = false
     var appearance: Appearance = .system
+    var onlineLyricsEnabled = true
+    var audioCacheLimitBytes: Int64 = AudioCache.defaultLimitBytes
+    var audioCacheUsedBytes: Int64 = 0
     var connection: ConnectionState = .unconfigured
     var isSyncing = false
     var syncProgress = ""
@@ -67,8 +75,11 @@ final class AppModel {
     var favorites: [Song] = []
     var favoriteIDs: Set<String> = []
     var recentSongs: [Song] = []
+    var cachedSongs: [Song] = []
+    var localPlaylists: [Playlist] = []
     var dailySongs: [Song] = []
     var currentLyrics: Lyrics?
+    var lyricsSource: LyricsSource?
     var lyricsLoading = false
     var playlistSongsCache: [String: [Song]] = [:]
     var playlistLoadingIDs: Set<String> = []
@@ -79,8 +90,10 @@ final class AppModel {
     @ObservationIgnored let player: PlayerEngine
     @ObservationIgnored private let router: ServiceRouter
     @ObservationIgnored private let database: MusicDatabase
+    @ObservationIgnored private let audioCache: AudioCache
     @ObservationIgnored private let credentials = KeychainCredentialStore()
     @ObservationIgnored private let preferencesStore = PreferencesStore()
+    @ObservationIgnored private let onlineLyricsProvider = LRCLIBLyricsProvider()
 
     @ObservationIgnored private var preferences = AppPreferences()
     @ObservationIgnored private var client: SynologyClient?
@@ -103,8 +116,13 @@ final class AppModel {
         self.database = database
 
         let router = ServiceRouter()
+        let audioCache = AudioCache()
         self.router = router
+        self.audioCache = audioCache
         self.player = PlayerEngine(resolveSource: { song in
+            if let cached = await audioCache.cachedSource(for: song) {
+                return cached
+            }
             guard let service = await router.current() else {
                 throw SynologyError.invalidConfiguration("还没有连接音乐库")
             }
@@ -125,6 +143,7 @@ final class AppModel {
             }
             preferencesStore.clear()
             try? await database.reset()
+            try? await audioCache.clear()
             activeScope = .live
         } else {
             try? await database.migrateLegacyJSONIfNeeded()
@@ -132,7 +151,11 @@ final class AppModel {
 
         preferences = preferencesStore.load()
         appearance = preferences.appearance
+        onlineLyricsEnabled = preferences.onlineLyricsEnabled
         searchHistory = preferences.searchHistory
+        audioCacheLimitBytes = preferences.audioCacheLimitBytes
+        try? await audioCache.setLimit(preferences.audioCacheLimitBytes)
+        await refreshAudioCacheState()
 
         player.onTrackChanged = { [weak self] song in
             Task { @MainActor [weak self] in
@@ -142,6 +165,14 @@ final class AppModel {
         player.onPlaybackRecorded = { [weak self] song in
             Task { @MainActor [weak self] in
                 await self?.recordPlayback(song)
+            }
+        }
+        player.onSourceResolved = { [weak self] song, source in
+            guard let self, !source.url.isFileURL else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = try? await self.audioCache.store(song: song, source: source)
+                await self.refreshAudioCacheState()
             }
         }
 
@@ -297,8 +328,10 @@ final class AppModel {
         favorites = []
         favoriteIDs = []
         recentSongs = []
+        localPlaylists = []
         dailySongs = []
         currentLyrics = nil
+        lyricsSource = nil
         playlistSongsCache = [:]
         coverURLCache = [:]
         serverDescription = nil
@@ -325,6 +358,7 @@ final class AppModel {
         connection = .demo
         activeScope = .demo
         library = DemoContent.library
+        localPlaylists = []
         playlistSongsCache = [:]
         playlistLoadingIDs = []
         coverURLCache = [:]
@@ -454,10 +488,12 @@ final class AppModel {
             favorites = try await database.favorites(scope: activeScope)
             favoriteIDs = Set(favorites.map(\.id))
             recentSongs = try await database.recent(limit: 30, scope: activeScope)
+            localPlaylists = try await database.localPlaylists(scope: activeScope)
         } catch {
             favorites = []
             favoriteIDs = []
             recentSongs = []
+            localPlaylists = []
         }
     }
 
@@ -533,6 +569,16 @@ final class AppModel {
         if let cached = playlistSongsCache[playlist.id] {
             return cached
         }
+        if playlist.isLocal {
+            do {
+                let songs = try await database.localPlaylistSongs(playlistID: playlist.id, scope: activeScope)
+                playlistSongsCache[playlist.id] = songs
+                return songs
+            } catch {
+                showToast("歌单加载失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+                return []
+            }
+        }
         if playlistLoadingIDs.contains(playlist.id) {
             return []
         }
@@ -604,6 +650,145 @@ final class AppModel {
         )
     }
 
+    @discardableResult
+    func createPlaylist(named rawName: String) async -> Playlist? {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            showToast("请输入歌单名称", icon: "music.note.list")
+            return nil
+        }
+        guard !localPlaylists.contains(where: {
+            $0.displayName.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }) else {
+            showToast("已经有同名歌单了", icon: "exclamationmark.circle")
+            return nil
+        }
+
+        do {
+            let playlist = try await database.createLocalPlaylist(named: name, scope: activeScope)
+            localPlaylists.insert(playlist, at: 0)
+            Haptics.success()
+            showToast("已创建歌单「\(playlist.displayName)」", icon: "music.note.list")
+            return playlist
+        } catch {
+            showToast("创建歌单失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            return nil
+        }
+    }
+
+    func renamePlaylist(_ playlist: Playlist, to rawName: String) async {
+        guard playlist.isLocal else {
+            showToast("Audio Station 歌单请在群晖中修改", icon: "lock.fill")
+            return
+        }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            showToast("歌单名称不能为空", icon: "music.note.list")
+            return
+        }
+
+        do {
+            try await database.renameLocalPlaylist(id: playlist.id, name: name, scope: activeScope)
+            if let index = localPlaylists.firstIndex(where: { $0.id == playlist.id }) {
+                localPlaylists[index].name = name
+                localPlaylists[index].updatedAt = Date()
+            }
+            showToast("歌单已重命名", icon: "pencil")
+        } catch {
+            showToast("重命名失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+        }
+    }
+
+    @discardableResult
+    func deletePlaylist(_ playlist: Playlist) async -> Bool {
+        guard playlist.isLocal else {
+            showToast("Audio Station 歌单请在群晖中删除", icon: "lock.fill")
+            return false
+        }
+
+        do {
+            try await database.deleteLocalPlaylist(id: playlist.id, scope: activeScope)
+            localPlaylists.removeAll { $0.id == playlist.id }
+            playlistSongsCache.removeValue(forKey: playlist.id)
+            showToast("已删除「\(playlist.displayName)」", icon: "trash")
+            return true
+        } catch {
+            showToast("删除歌单失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            return false
+        }
+    }
+
+    @discardableResult
+    func add(_ song: Song, to playlist: Playlist) async -> Bool {
+        guard playlist.isLocal else {
+            showToast("Audio Station 歌单是只读的，可在群晖中添加歌曲", icon: "lock.fill")
+            return false
+        }
+        if playlistSongsCache[playlist.id]?.contains(where: { $0.id == song.id }) == true {
+            showToast("这首歌曲已经在歌单里了", icon: "checkmark.circle")
+            return false
+        }
+
+        do {
+            let inserted = try await database.addSong(
+                song,
+                toLocalPlaylist: playlist.id,
+                scope: activeScope
+            )
+            guard inserted else {
+                showToast("这首歌曲已经在歌单里了", icon: "checkmark.circle")
+                return false
+            }
+            if var cached = playlistSongsCache[playlist.id] {
+                cached.append(song)
+                playlistSongsCache[playlist.id] = cached
+            } else {
+                playlistSongsCache[playlist.id] = try await database.localPlaylistSongs(
+                    playlistID: playlist.id,
+                    scope: activeScope
+                )
+            }
+            await refreshLocalPlaylistMetadata()
+            showToast("已添加到「\(playlist.displayName)」", icon: "text.badge.plus")
+            return true
+        } catch {
+            showToast("添加歌曲失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            return false
+        }
+    }
+
+    @discardableResult
+    func remove(_ song: Song, from playlist: Playlist) async -> Bool {
+        guard playlist.isLocal else {
+            showToast("Audio Station 歌单是只读的", icon: "lock.fill")
+            return false
+        }
+
+        do {
+            let removed = try await database.removeSong(
+                song,
+                fromLocalPlaylist: playlist.id,
+                scope: activeScope
+            )
+            guard removed else { return false }
+            if let cached = playlistSongsCache[playlist.id] {
+                playlistSongsCache[playlist.id] = cached.filter { $0.id != song.id }
+            }
+            await refreshLocalPlaylistMetadata()
+            showToast("已从歌单移除", icon: "minus.circle")
+            return true
+        } catch {
+            showToast("移除歌曲失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            return false
+        }
+    }
+
+    private func refreshLocalPlaylistMetadata() async {
+        if let refreshed = try? await database.localPlaylists(scope: activeScope) {
+            localPlaylists = refreshed
+        }
+    }
+
     func isFavorite(_ song: Song) -> Bool {
         favoriteIDs.contains(song.id)
     }
@@ -658,16 +843,47 @@ final class AppModel {
     private func handleTrackChanged(_ song: Song) async {
         lyricsTask?.cancel()
         currentLyrics = nil
+        lyricsSource = nil
         lyricsLoading = true
 
         guard let service = await router.current() else {
             lyricsLoading = false
             return
         }
-        let lyrics = try? await service.fetchLyrics(for: song)
+
+        let localLyrics: Lyrics?
+        do {
+            localLyrics = try await service.fetchLyrics(for: song)
+        } catch {
+            guard !Task.isCancelled, player.currentSong?.id == song.id else { return }
+            lyricsLoading = false
+            return
+        }
         guard !Task.isCancelled else { return }
         guard player.currentSong?.id == song.id else { return }
-        currentLyrics = lyrics
+
+        if let localLyrics, !localLyrics.isEmpty {
+            currentLyrics = localLyrics
+            lyricsSource = .audioStation
+            lyricsLoading = false
+            return
+        }
+
+        if onlineLyricsEnabled, !service.isDemo {
+            do {
+                if let online = try await onlineLyricsProvider.fetchLyrics(for: song) {
+                    guard !Task.isCancelled,
+                          onlineLyricsEnabled,
+                          player.currentSong?.id == song.id else { return }
+                    currentLyrics = online
+                    lyricsSource = .lrclib
+                }
+            } catch {
+                // Keep the normal no-lyrics state when the optional lookup fails.
+            }
+        }
+
+        guard !Task.isCancelled, player.currentSong?.id == song.id else { return }
         lyricsLoading = false
     }
 
@@ -689,7 +905,7 @@ final class AppModel {
         let albums = library.albums.filter {
             $0.displayName.lowercased().contains(needle) || $0.displayArtist.lowercased().contains(needle)
         }
-        var playlists = library.playlists.filter { $0.displayName.lowercased().contains(needle) }
+        var playlists = self.playlists.filter { $0.displayName.lowercased().contains(needle) }
         if favoritesPlaylist.displayName.lowercased().contains(needle) {
             playlists.insert(favoritesPlaylist, at: 0)
         }
@@ -717,9 +933,10 @@ final class AppModel {
     // MARK: - Derived library data
 
     var songs: [Song] { library.songs }
+    var localSongs: [Song] { cachedSongs }
     var albums: [Album] { library.albums }
     var artists: [Artist] { library.artists }
-    var playlists: [Playlist] { library.playlists }
+    var playlists: [Playlist] { localPlaylists + library.playlists }
 
     var favoritesPlaylist: Playlist {
         Playlist(
@@ -732,7 +949,7 @@ final class AppModel {
     }
 
     var homePlaylists: [Playlist] {
-        [favoritesPlaylist] + library.playlists
+        [favoritesPlaylist] + playlists
     }
 
     var popularArtists: [Artist] {
@@ -768,7 +985,7 @@ final class AppModel {
 
     func playlist(withID id: String) -> Playlist? {
         if id == favoritesPlaylist.id { return favoritesPlaylist }
-        return library.playlists.first { $0.id == id }
+        return playlists.first { $0.id == id }
     }
 
     var hasLibrary: Bool { !library.songs.isEmpty }
@@ -789,6 +1006,43 @@ final class AppModel {
         self.appearance = appearance
         preferences.appearance = appearance
         savePreferences()
+    }
+
+    func setOnlineLyricsEnabled(_ enabled: Bool) {
+        onlineLyricsEnabled = enabled
+        preferences.onlineLyricsEnabled = enabled
+        savePreferences()
+
+        if enabled, currentLyrics == nil, let song = player.currentSong {
+            Task { await handleTrackChanged(song) }
+        }
+    }
+
+    func setAudioCacheLimit(_ bytes: Int64) {
+        let limit = max(0, bytes)
+        audioCacheLimitBytes = limit
+        preferences.audioCacheLimitBytes = limit
+        savePreferences()
+
+        Task {
+            try? await audioCache.setLimit(limit)
+            await refreshAudioCacheState()
+        }
+    }
+
+    func clearAudioCache() {
+        Task {
+            try? await audioCache.clear()
+            await refreshAudioCacheState()
+            showToast("已清除本地歌曲缓存", icon: "internaldrive")
+        }
+    }
+
+    private func refreshAudioCacheState() async {
+        guard let snapshot = try? await audioCache.snapshot() else { return }
+        cachedSongs = snapshot.entries.map(\.song)
+        audioCacheUsedBytes = snapshot.usedBytes
+        audioCacheLimitBytes = snapshot.limitBytes
     }
 
     func setRememberPassword(_ remember: Bool) {

@@ -4,42 +4,31 @@ import SynoMusicCore
 struct PlaylistsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @State private var isCreating = false
+    @State private var newPlaylistName = ""
+    @State private var pendingDeletion: Playlist?
+    @State private var isConfirmingDelete = false
 
     private let columns = [
-        GridItem(.flexible(), spacing: 16, alignment: .top),
-        GridItem(.flexible(), spacing: 16, alignment: .top)
+        GridItem(.flexible(), spacing: 14, alignment: .top),
+        GridItem(.flexible(), spacing: 14, alignment: .top)
     ]
+
+    private var playlists: [Playlist] {
+        model.localPlaylists + model.library.playlists
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 header
-                favoritesCard
-                SyncBanner()
+                shortcuts
+                playlistSection
 
-                if model.playlists.isEmpty {
-                    emptyState
-                } else {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionHeader(title: "我的歌单", subtitle: "来自群晖 Audio Station")
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
-                            ForEach(model.playlists) { playlist in
-                                NavigationLink(value: Route.playlist(playlist)) {
-                                    PlaylistGridCard(playlist: playlist)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("gridPlaylist-\(playlist.id)")
-                            }
-                        }
-                    }
-                }
-
-                if !model.playlists.isEmpty {
-                    Text("歌单在群晖 Audio Station 中创建和管理，汐音会保持同步。")
-                        .font(.system(size: 10))
-                        .foregroundStyle(AppTheme.tertiaryText(scheme))
-                        .padding(.top, 2)
-                }
+                Text("自建歌单保存在本机；群晖歌单随 Audio Station 同步。")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    .padding(.top, 2)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -49,85 +38,291 @@ struct PlaylistsView: View {
         .background(AppTheme.background(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await model.refresh() }
+        .alert("新建歌单", isPresented: $isCreating) {
+            TextField("给歌单取个名字", text: $newPlaylistName)
+            Button("取消", role: .cancel) {}
+            Button("创建") {
+                let name = newPlaylistName
+                newPlaylistName = ""
+                Task { await model.createPlaylist(named: name) }
+            }
+        } message: {
+            Text("把不同心情的歌收在一起。")
+        }
+        .confirmationDialog(
+            pendingDeletion.map { "删除「\($0.displayName)」？" } ?? "删除歌单？",
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("删除歌单", role: .destructive) {
+                guard let playlist = pendingDeletion else { return }
+                pendingDeletion = nil
+                Task { await model.deletePlaylist(playlist) }
+            }
+            Button("取消", role: .cancel) {
+                pendingDeletion = nil
+            }
+        } message: {
+            Text("只会删除本机的歌单，曲库和 NAS 中的歌曲不会受影响。")
+        }
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            PageTitle(title: "歌单", subtitle: "共 \(model.playlists.count) 个歌单")
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("歌单")
+                    .font(.system(size: 32, weight: .heavy, design: .rounded))
+                    .foregroundStyle(AppTheme.primaryText(scheme))
+                Text("收藏你的每一种心情")
+                    .font(.system(size: 13))
+                    .foregroundStyle(AppTheme.secondaryText(scheme))
+            }
             Spacer()
             Button {
-                model.showSearch = true
+                presentCreator()
             } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AppTheme.primaryText(scheme))
-                    .frame(width: 36, height: 36)
-                    .background(AppTheme.elevated(scheme))
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(AppTheme.primaryText(scheme))
                     .clipShape(Circle())
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("playlistsSearch")
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("新建歌单")
+            .accessibilityIdentifier("createPlaylist")
         }
         .padding(.top, 4)
     }
 
-    private var favoritesCard: some View {
-        Button {
-            Haptics.tap()
-            withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .favorites }
-        } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    LinearGradient(
-                        colors: [Color(hex: 0xF55A66), Color(hex: 0x8E1028)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 68, height: 68)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("我喜欢的音乐")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryText(scheme))
-                    Text("\(model.favorites.count) 首 · 保存在本机")
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.secondaryText(scheme))
-                    Text("点击查看全部收藏")
-                        .font(.system(size: 10))
-                        .foregroundStyle(AppTheme.tertiaryText(scheme))
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.tertiaryText(scheme))
+    private var shortcuts: some View {
+        LazyVGrid(columns: columns, spacing: 14) {
+            NavigationLink {
+                SmartSongCollectionView(
+                    title: "我喜欢的音乐",
+                    subtitle: "私藏心动旋律",
+                    icon: "heart.fill",
+                    colors: [Color(hex: 0xF45D67), Color(hex: 0xEF7A6F)],
+                    songs: model.favorites,
+                    emptyTitle: "还没有喜欢的音乐",
+                    emptyMessage: "在歌曲列表点击爱心，喜欢的音乐会出现在这里。"
+                )
+            } label: {
+                PlaylistShortcutCard(
+                    title: "我喜欢的音乐",
+                    count: model.favorites.count,
+                    icon: "heart.fill",
+                    colors: [Color(hex: 0xF45D67), Color(hex: 0xEF7A6F)]
+                )
             }
-            .padding(12)
-            .cardStyle(scheme, radius: 18)
+
+            NavigationLink {
+                SmartSongCollectionView(
+                    title: "最近播放",
+                    subtitle: "最近听过的歌曲",
+                    icon: "clock.fill",
+                    colors: [Color(hex: 0x34445F), Color(hex: 0x6888AE)],
+                    songs: model.recentSongs,
+                    emptyTitle: "还没有播放记录",
+                    emptyMessage: "播放一首歌曲后，最近听过的音乐会自动出现在这里。"
+                )
+            } label: {
+                PlaylistShortcutCard(
+                    title: "最近播放",
+                    count: model.recentSongs.count,
+                    icon: "clock.fill",
+                    colors: [Color(hex: 0x34445F), Color(hex: 0x6888AE)]
+                )
+            }
+
+            NavigationLink {
+                AllSongsView()
+            } label: {
+                PlaylistShortcutCard(
+                    title: "NAS 曲库",
+                    count: model.songs.count,
+                    icon: "externaldrive.fill",
+                    colors: [Color(hex: 0x2E67D1), Color(hex: 0x5CA3E8)]
+                )
+            }
+
+            NavigationLink {
+                SmartSongCollectionView(
+                    title: "本地缓存",
+                    subtitle: "保存在设备上的歌曲",
+                    icon: "internaldrive.fill",
+                    colors: [Color(hex: 0x506E5B), Color(hex: 0x94B59A)],
+                    songs: model.localSongs,
+                    emptyTitle: "还没有本地缓存",
+                    emptyMessage: "播放过的歌曲会自动缓存到本机，并在这里显示。"
+                )
+            } label: {
+                PlaylistShortcutCard(
+                    title: "本地缓存",
+                    count: model.localSongs.count,
+                    icon: "internaldrive.fill",
+                    colors: [Color(hex: 0x506E5B), Color(hex: 0x94B59A)]
+                )
+            }
         }
         .buttonStyle(.plain)
     }
 
-    private var emptyState: some View {
-        EmptyStateView(
-            icon: "music.note.list",
-            title: "还没有同步到歌单",
-            message: model.connection.isConnected
-                ? "在群晖 Audio Station 中创建歌单后，下拉刷新即可看到。"
-                : "连接群晖 NAS 后，Audio Station 里的歌单会出现在这里。",
-            actionTitle: model.connection.isConnected ? "重新同步" : "连接 NAS",
-            action: {
-                if model.connection.isConnected {
-                    Task { await model.refresh() }
-                } else {
-                    model.showLogin = true
+    private var playlistSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("我的歌单")
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppTheme.primaryText(scheme))
+                Spacer()
+                Button(action: presentCreator) {
+                    Label("新建", systemImage: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppTheme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if playlists.isEmpty {
+                Button(action: presentCreator) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(AppTheme.accent)
+                            .frame(width: 54, height: 54)
+                            .background(AppTheme.accent.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("创建你的第一张歌单")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppTheme.primaryText(scheme))
+                            Text("把不同心情的歌收在一起")
+                                .font(.system(size: 11))
+                                .foregroundStyle(AppTheme.secondaryText(scheme))
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    }
+                    .padding(12)
+                    .cardStyle(scheme, radius: 18)
+                }
+                .buttonStyle(.plain)
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(playlists) { playlist in
+                        NavigationLink(value: Route.playlist(playlist)) {
+                            MyPlaylistRow(playlist: playlist)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            if playlist.isLocal {
+                                Button(role: .destructive) {
+                                    pendingDeletion = playlist
+                                    isConfirmingDelete = true
+                                } label: {
+                                    Label("删除歌单", systemImage: "trash")
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("gridPlaylist-\(playlist.id)")
+                    }
                 }
             }
-        )
-        .padding(.top, 24)
+        }
+    }
+
+    private func presentCreator() {
+        newPlaylistName = ""
+        isCreating = true
+    }
+}
+
+private struct PlaylistShortcutCard: View {
+    let title: String
+    let count: Int
+    let icon: String
+    let colors: [Color]
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: colors,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Circle()
+                .fill(Color.white.opacity(0.15))
+                .frame(width: 92, height: 92)
+                .offset(x: 98, y: -18)
+            Circle()
+                .fill(Color.white.opacity(0.10))
+                .frame(width: 58, height: 58)
+                .offset(x: 120, y: 24)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                Spacer()
+                Text(title)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text("\(count) 首")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.68))
+            }
+            .padding(16)
+        }
+        .frame(height: 128)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: colors.last?.opacity(0.18) ?? .clear, radius: 12, y: 7)
+    }
+}
+
+private struct MyPlaylistRow: View {
+    let playlist: Playlist
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 13) {
+            PlaylistCoverArt(playlist: playlist, size: 58, cornerRadius: 14)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(playlist.displayName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryText(scheme))
+                    .lineLimit(1)
+
+                HStack(spacing: 5) {
+                    Text("\(playlist.songCount) 首")
+                    Text("·")
+                    Text(sourceLabel)
+                        .foregroundStyle(playlist.isLocal ? AppTheme.accent : AppTheme.tertiaryText(scheme))
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(AppTheme.secondaryText(scheme))
+            }
+
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AppTheme.tertiaryText(scheme))
+        }
+        .padding(10)
+        .cardStyle(scheme, radius: 18)
+    }
+
+    private var sourceLabel: String {
+        if playlist.isLocal { return "自建" }
+        if playlist.kind == .smart { return "智能歌单" }
+        return "群晖歌单"
     }
 }

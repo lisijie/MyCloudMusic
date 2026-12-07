@@ -11,6 +11,7 @@ public enum MusicDatabaseError: LocalizedError {
     case statement(String)
     case step(String)
     case filesystem(String)
+    case notFound(String)
 
     public var errorDescription: String? {
         switch self {
@@ -18,6 +19,7 @@ public enum MusicDatabaseError: LocalizedError {
         case .statement(let message): return "SQLite 语句错误：\(message)"
         case .step(let message): return "SQLite 执行错误：\(message)"
         case .filesystem(let message): return "本地存储错误：\(message)"
+        case .notFound(let message): return message
         }
     }
 }
@@ -235,6 +237,25 @@ public actor MusicDatabase {
         """, on: connection)
         try execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs ON playlist_songs(playlist_id, position)", on: connection)
         try execute("""
+        CREATE TABLE IF NOT EXISTS local_playlists (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )
+        """, on: connection)
+        try execute("CREATE INDEX IF NOT EXISTS idx_local_playlists_scope ON local_playlists(scope, created_at DESC)", on: connection)
+        try execute("""
+        CREATE TABLE IF NOT EXISTS local_playlist_songs (
+            playlist_id TEXT NOT NULL REFERENCES local_playlists(id) ON DELETE CASCADE,
+            song_id TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            PRIMARY KEY (playlist_id, song_id)
+        )
+        """, on: connection)
+        try execute("CREATE INDEX IF NOT EXISTS idx_local_playlist_songs ON local_playlist_songs(playlist_id, position)", on: connection)
+        try execute("""
         CREATE TABLE IF NOT EXISTS favorites (
             song_id TEXT NOT NULL,
             scope TEXT NOT NULL DEFAULT 'live',
@@ -258,7 +279,7 @@ public actor MusicDatabase {
             value TEXT NOT NULL
         )
         """, on: connection)
-        try execute("PRAGMA user_version = 1", on: connection)
+        try execute("PRAGMA user_version = 2", on: connection)
     }
 
     // MARK: - Library
@@ -433,6 +454,214 @@ public actor MusicDatabase {
         return try readSongs(from: statement)
     }
 
+    // MARK: - Device playlists
+
+    public func localPlaylists(scope: LibraryScope) throws -> [Playlist] {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT
+                p.id,
+                p.name,
+                p.created_at,
+                p.updated_at,
+                (
+                    SELECT COUNT(*)
+                    FROM local_playlist_songs count_songs
+                    WHERE count_songs.playlist_id = p.id
+                ),
+                (
+                    SELECT first_song.song_id
+                    FROM local_playlist_songs first_song
+                    WHERE first_song.playlist_id = p.id
+                    ORDER BY first_song.position ASC
+                    LIMIT 1
+                )
+            FROM local_playlists p
+            WHERE p.scope = ?
+            ORDER BY p.created_at DESC
+        """)
+        statement.bind(1, scope.rawValue)
+
+        var playlists: [Playlist] = []
+        while try statement.step() {
+            playlists.append(Playlist(
+                id: statement.text(0),
+                name: statement.text(1),
+                songCount: statement.int(4),
+                kind: .local,
+                coverSongID: statement.textOrNil(5),
+                updatedAt: statement.date(3) ?? statement.date(2)
+            ))
+        }
+        return playlists
+    }
+
+    public func createLocalPlaylist(named name: String, scope: LibraryScope) throws -> Playlist {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else {
+            throw MusicDatabaseError.notFound("歌单名称不能为空")
+        }
+
+        let now = Date()
+        let playlist = Playlist(
+            id: "local-\(UUID().uuidString.lowercased())",
+            name: cleanName,
+            songCount: 0,
+            kind: .local,
+            updatedAt: now
+        )
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            INSERT INTO local_playlists (id, name, scope, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+        """)
+        statement.bind(1, playlist.id)
+        statement.bind(2, cleanName)
+        statement.bind(3, scope.rawValue)
+        statement.bind(4, now)
+        statement.bind(5, now)
+        try statement.step()
+        return playlist
+    }
+
+    public func renameLocalPlaylist(id: String, name: String, scope: LibraryScope) throws {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else {
+            throw MusicDatabaseError.notFound("歌单名称不能为空")
+        }
+        guard try localPlaylistExists(id: id, scope: scope) else {
+            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+        }
+
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            UPDATE local_playlists
+            SET name = ?, updated_at = ?
+            WHERE id = ? AND scope = ?
+        """)
+        statement.bind(1, cleanName)
+        statement.bind(2, Date())
+        statement.bind(3, id)
+        statement.bind(4, scope.rawValue)
+        try statement.step()
+    }
+
+    public func deleteLocalPlaylist(id: String, scope: LibraryScope) throws {
+        guard try localPlaylistExists(id: id, scope: scope) else {
+            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+        }
+
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            DELETE FROM local_playlists
+            WHERE id = ? AND scope = ?
+        """)
+        statement.bind(1, id)
+        statement.bind(2, scope.rawValue)
+        try statement.step()
+        try pruneOrphanSongs()
+    }
+
+    @discardableResult
+    public func addSong(
+        _ song: Song,
+        toLocalPlaylist playlistID: String,
+        scope: LibraryScope
+    ) throws -> Bool {
+        guard try localPlaylistExists(id: playlistID, scope: scope) else {
+            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+        }
+
+        let existing = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT 1
+            FROM local_playlist_songs
+            WHERE playlist_id = ? AND song_id = ?
+            LIMIT 1
+        """)
+        existing.bind(1, playlistID)
+        existing.bind(2, song.id)
+        guard try !existing.step() else { return false }
+
+        try transaction {
+            try upsertSong(song, inLibrary: nil, sortOrder: nil)
+            let position = try SQLiteStatement(database: connection.handle, sql: """
+                SELECT COALESCE(MAX(position), -1) + 1
+                FROM local_playlist_songs
+                WHERE playlist_id = ?
+            """)
+            position.bind(1, playlistID)
+            _ = try position.step()
+            let nextPosition = position.int(0)
+
+            let insert = try SQLiteStatement(database: connection.handle, sql: """
+                INSERT INTO local_playlist_songs (playlist_id, song_id, position)
+                VALUES (?, ?, ?)
+            """)
+            insert.bind(1, playlistID)
+            insert.bind(2, song.id)
+            insert.bind(3, nextPosition)
+            try insert.step()
+            try touchLocalPlaylist(playlistID)
+        }
+        return true
+    }
+
+    @discardableResult
+    public func removeSong(
+        _ song: Song,
+        fromLocalPlaylist playlistID: String,
+        scope: LibraryScope
+    ) throws -> Bool {
+        guard try localPlaylistExists(id: playlistID, scope: scope) else {
+            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+        }
+
+        let existing = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT 1
+            FROM local_playlist_songs
+            WHERE playlist_id = ? AND song_id = ?
+            LIMIT 1
+        """)
+        existing.bind(1, playlistID)
+        existing.bind(2, song.id)
+        guard try existing.step() else { return false }
+
+        try transaction {
+            let delete = try SQLiteStatement(database: connection.handle, sql: """
+                DELETE FROM local_playlist_songs
+                WHERE playlist_id = ? AND song_id = ?
+            """)
+            delete.bind(1, playlistID)
+            delete.bind(2, song.id)
+            try delete.step()
+            try touchLocalPlaylist(playlistID)
+        }
+        try pruneOrphanSongs()
+        return true
+    }
+
+    public func localPlaylistSongs(playlistID: String, scope: LibraryScope) throws -> [Song] {
+        guard try localPlaylistExists(id: playlistID, scope: scope) else {
+            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+        }
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT \(Self.songColumns)
+            FROM songs s
+            JOIN local_playlist_songs ps ON ps.song_id = s.id
+            JOIN local_playlists p ON p.id = ps.playlist_id
+            WHERE ps.playlist_id = ? AND p.scope = ?
+            ORDER BY ps.position ASC
+        """)
+        statement.bind(1, playlistID)
+        statement.bind(2, scope.rawValue)
+        return try readSongs(from: statement)
+    }
+
+    public func clearLocalPlaylists(scope: LibraryScope) throws {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            DELETE FROM local_playlists WHERE scope = ?
+        """)
+        statement.bind(1, scope.rawValue)
+        try statement.step()
+        try pruneOrphanSongs()
+    }
+
     // MARK: - Reset / migration
 
     public func demoSeedCompleted() -> Bool {
@@ -447,6 +676,8 @@ public actor MusicDatabase {
         try transaction {
             try execute("DELETE FROM favorites")
             try execute("DELETE FROM recent_plays")
+            try execute("DELETE FROM local_playlist_songs")
+            try execute("DELETE FROM local_playlists")
             try execute("DELETE FROM playlist_songs")
             try execute("DELETE FROM playlists")
             try execute("DELETE FROM songs")
@@ -667,6 +898,27 @@ public actor MusicDatabase {
         return playlists
     }
 
+    private func localPlaylistExists(id: String, scope: LibraryScope) throws -> Bool {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT 1
+            FROM local_playlists
+            WHERE id = ? AND scope = ?
+            LIMIT 1
+        """)
+        statement.bind(1, id)
+        statement.bind(2, scope.rawValue)
+        return try statement.step()
+    }
+
+    private func touchLocalPlaylist(_ id: String) throws {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            UPDATE local_playlists SET updated_at = ? WHERE id = ?
+        """)
+        statement.bind(1, Date())
+        statement.bind(2, id)
+        try statement.step()
+    }
+
     private func pruneOrphanSongs() throws {
         try execute("""
             DELETE FROM songs
@@ -674,6 +926,7 @@ public actor MusicDatabase {
               AND id NOT IN (SELECT song_id FROM favorites)
               AND id NOT IN (SELECT song_id FROM recent_plays)
               AND id NOT IN (SELECT song_id FROM playlist_songs)
+              AND id NOT IN (SELECT song_id FROM local_playlist_songs)
         """)
     }
 

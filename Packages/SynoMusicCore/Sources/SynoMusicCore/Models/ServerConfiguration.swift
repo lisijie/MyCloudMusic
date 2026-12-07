@@ -8,6 +8,9 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     public var account: String
     public var allowSelfSignedCertificates: Bool
     public var displayName: String?
+    /// When present, `host` is the QuickConnect ID on disk and the concrete
+    /// DSM host after the client resolves the connection.
+    public var quickConnectID: String?
     /// Audio Station library: `shared` for the shared music folder, `personal` for the user's own.
     public var library: String
 
@@ -18,6 +21,7 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         account: String,
         allowSelfSignedCertificates: Bool = false,
         displayName: String? = nil,
+        quickConnectID: String? = nil,
         library: String = "shared"
     ) {
         self.host = Self.normalizedHost(host)
@@ -26,6 +30,9 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         self.account = account
         self.allowSelfSignedCertificates = allowSelfSignedCertificates
         self.displayName = displayName
+        self.quickConnectID = quickConnectID?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
         self.library = library
     }
 
@@ -46,18 +53,31 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     /// A human readable, normalized base URL (no trailing slash).
     public var baseURL: URL? {
         guard !host.isEmpty else { return nil }
-        var components = URLComponents()
-        components.scheme = useHTTPS ? "https" : "http"
-        components.host = host
+        let scheme = useHTTPS ? "https" : "http"
+        let urlHost = host.contains(":") ? "[\(host)]" : host
         // Omit the default port so reverse proxies on 443/80 keep working.
-        if !((useHTTPS && port == 443) || (!useHTTPS && port == 80)) {
-            components.port = port
+        if (useHTTPS && port == 443) || (!useHTTPS && port == 80) {
+            return URL(string: "\(scheme)://\(urlHost)")
         }
-        return components.url
+        return URL(string: "\(scheme)://\(urlHost):\(port)")
     }
 
     public var displayAddress: String {
-        "\(useHTTPS ? "https" : "http")://\(host)\(port == (useHTTPS ? 443 : 80) ? "" : ":\(port)")"
+        if let quickConnectID, !quickConnectID.isEmpty {
+            return "QuickConnect · \(quickConnectID)"
+        }
+        return "\(useHTTPS ? "https" : "http")://\(host)\(port == (useHTTPS ? 443 : 80) ? "" : ":\(port)")"
+    }
+
+    public var usesQuickConnect: Bool {
+        guard let quickConnectID else { return false }
+        return !quickConnectID.isEmpty
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? {
+        isEmpty ? nil : self
     }
 }
 

@@ -83,6 +83,63 @@ final class MusicDatabaseTests: XCTestCase {
         XCTAssertEqual(cachedAfterResync.map(\.id), ["1", "2"])
     }
 
+    func testDevicePlaylistsAreEditableOrderedAndScoped() async throws {
+        let database = try makeDatabase()
+        let livePlaylist = try await database.createLocalPlaylist(named: "夜跑", scope: .live)
+        let demoPlaylist = try await database.createLocalPlaylist(named: "演示收藏", scope: .demo)
+
+        XCTAssertTrue(livePlaylist.isLocal)
+        let insertedSecond = try await database.addSong(
+            song("2"),
+            toLocalPlaylist: livePlaylist.id,
+            scope: .live
+        )
+        let insertedFirst = try await database.addSong(
+            song("1"),
+            toLocalPlaylist: livePlaylist.id,
+            scope: .live
+        )
+        let duplicate = try await database.addSong(
+            song("1"),
+            toLocalPlaylist: livePlaylist.id,
+            scope: .live
+        )
+        XCTAssertTrue(insertedSecond)
+        XCTAssertTrue(insertedFirst)
+        XCTAssertFalse(duplicate)
+
+        let liveSongs = try await database.localPlaylistSongs(playlistID: livePlaylist.id, scope: .live)
+        XCTAssertEqual(liveSongs.map(\.id), ["2", "1"])
+
+        let livePlaylists = try await database.localPlaylists(scope: .live)
+        let demoPlaylists = try await database.localPlaylists(scope: .demo)
+        XCTAssertEqual(livePlaylists.map(\.id), [livePlaylist.id])
+        XCTAssertEqual(livePlaylists.first?.songCount, 2)
+        XCTAssertEqual(livePlaylists.first?.coverSongID, "2")
+        XCTAssertEqual(demoPlaylists.map(\.id), [demoPlaylist.id])
+
+        try await database.renameLocalPlaylist(id: livePlaylist.id, name: "晨跑", scope: .live)
+        let renamed = try await database.localPlaylists(scope: .live).first
+        XCTAssertEqual(renamed?.name, "晨跑")
+
+        let reloaded = try makeDatabase()
+        let persistedSongs = try await reloaded.localPlaylistSongs(playlistID: livePlaylist.id, scope: .live)
+        XCTAssertEqual(persistedSongs.map(\.id), ["2", "1"])
+
+        let removed = try await reloaded.removeSong(
+            song("2"),
+            fromLocalPlaylist: livePlaylist.id,
+            scope: .live
+        )
+        XCTAssertTrue(removed)
+        let remainingSongs = try await reloaded.localPlaylistSongs(playlistID: livePlaylist.id, scope: .live)
+        XCTAssertEqual(remainingSongs.map(\.id), ["1"])
+
+        try await reloaded.deleteLocalPlaylist(id: livePlaylist.id, scope: .live)
+        let remainingPlaylists = try await reloaded.localPlaylists(scope: .live)
+        XCTAssertTrue(remainingPlaylists.isEmpty)
+    }
+
     func testDemoSeedMarker() async throws {
         let database = try makeDatabase()
         let initiallySeeded = await database.demoSeedCompleted()

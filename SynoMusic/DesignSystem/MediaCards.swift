@@ -36,13 +36,13 @@ struct PlaylistCoverArt: View {
             .padding(8)
         }
         .overlay(alignment: .topTrailing) {
-            if playlist.kind == .smart {
-                Text("智能")
+            if playlist.kind == .smart || playlist.kind == .local {
+                Text(playlist.kind == .local ? "自建" : "智能")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(AppTheme.accent)
+                    .background(playlist.kind == .local ? Color.blue : AppTheme.accent)
                     .clipShape(Capsule())
                     .padding(8)
             }
@@ -74,7 +74,11 @@ struct PlaylistCard: View {
                 .foregroundStyle(AppTheme.primaryText(scheme))
                 .lineLimit(2)
                 .frame(height: 38, alignment: .topLeading)
-            Text(playlist.isFavorites ? "本地收藏" : "群晖歌单")
+            Text(
+                playlist.isFavorites
+                    ? "本地收藏"
+                    : playlist.isLocal ? "自建歌单" : "群晖歌单"
+            )
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryText(scheme))
         }
@@ -95,7 +99,7 @@ struct PlaylistGridCard: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText(scheme))
                 .lineLimit(2)
-            Text("\(playlist.songCount) 首")
+            Text("\(playlist.songCount) 首\(playlist.isLocal ? " · 本机" : "")")
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryText(scheme))
         }

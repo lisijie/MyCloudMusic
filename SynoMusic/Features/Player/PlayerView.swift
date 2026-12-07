@@ -7,6 +7,13 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
+    private enum Layout {
+        static let contentInset: CGFloat = 28
+        static let navigationInset: CGFloat = 30
+        static let controlInset: CGFloat = 32
+        static let bottomBarInset: CGFloat = 30
+    }
+
     @State private var showLyrics = false
     @State private var artwork: UIImage?
     @State private var isScrubbing = false
@@ -22,7 +29,7 @@ struct PlayerView: View {
                 if let song {
                     VStack(spacing: 0) {
                         topBar(song)
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, Layout.navigationInset)
                             .padding(.top, 6)
 
                         Spacer(minLength: 10)
@@ -31,6 +38,8 @@ struct PlayerView: View {
                             if showLyrics {
                                 LyricsPane(
                                     lyrics: model.currentLyrics,
+                                    source: model.lyricsSource,
+                                    onlineLookupEnabled: model.onlineLyricsEnabled,
                                     isLoading: model.lyricsLoading,
                                     currentTime: model.player.currentTime,
                                     onSeek: { model.player.seek(to: $0) }
@@ -49,30 +58,30 @@ struct PlayerView: View {
 
                         if !showLyrics {
                             currentLyricLine
-                                .padding(.horizontal, 28)
+                                .padding(.horizontal, Layout.contentInset)
                                 .padding(.bottom, 4)
                         }
 
                         songInfo(song)
-                            .padding(.horizontal, 26)
+                            .padding(.horizontal, Layout.contentInset)
                             .padding(.top, showLyrics ? 8 : 0)
 
                         if case .failed(let message) = model.player.status {
                             errorBanner(message)
-                                .padding(.horizontal, 26)
+                                .padding(.horizontal, Layout.contentInset)
                                 .padding(.top, 8)
                         }
 
                         progressBar(song)
-                            .padding(.horizontal, 26)
+                            .padding(.horizontal, Layout.contentInset)
                             .padding(.top, 10)
 
                         controls
-                            .padding(.horizontal, 30)
+                            .padding(.horizontal, Layout.controlInset)
                             .padding(.top, 10)
 
                         bottomBar
-                            .padding(.horizontal, 26)
+                            .padding(.horizontal, Layout.bottomBarInset)
                             .padding(.top, 14)
                             .padding(.bottom, max(geometry.safeAreaInsets.bottom - 8, 12))
                     }
@@ -598,6 +607,8 @@ struct PlayerView: View {
 
 struct LyricsPane: View {
     let lyrics: Lyrics?
+    let source: AppModel.LyricsSource?
+    let onlineLookupEnabled: Bool
     let isLoading: Bool
     let currentTime: TimeInterval
     var onSeek: (TimeInterval) -> Void
@@ -636,13 +647,36 @@ struct LyricsPane: View {
                     Text("暂无歌词")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.white.opacity(0.55))
-                    Text("Audio Station 没有为这首歌匹配到歌词")
+                    Text(emptyStateDetail)
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.3))
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if source == .lrclib, !isLoading {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.down.circle")
+                    Text("歌词来自 LRCLIB · 已缓存")
+                }
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.white.opacity(0.34))
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(.white.opacity(0.06))
+                .clipShape(Capsule())
+                .padding(.top, 4)
+                .padding(.trailing, 4)
+            }
+        }
+    }
+
+    private var emptyStateDetail: String {
+        if onlineLookupEnabled {
+            return "Audio Station 与 LRCLIB 都没有匹配到歌词"
+        }
+        return "Audio Station 没有匹配到歌词，在线补全已关闭"
     }
 
     private func syncedLyrics(_ lyrics: Lyrics) -> some View {

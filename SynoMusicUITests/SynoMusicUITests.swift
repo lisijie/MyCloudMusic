@@ -23,9 +23,8 @@ final class SynoMusicUITests: XCTestCase {
         let searchField = app.textFields["searchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
         searchField.tap()
-        searchField.typeText("Midnight")
+        searchField.typeText("Midnight\n")
         XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-7"].waitForExistence(timeout: 10))
-        app.keyboards.buttons["Search"].tap()
         sleep(1)
         snap("08-search")
         app.buttons["取消"].tap()
@@ -92,6 +91,7 @@ final class SynoMusicUITests: XCTestCase {
         app.swipeUp()
         app.buttons["serverRow"].tap()
         XCTAssertTrue(app.staticTexts["连接你的音乐库"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields["quickConnectID"].waitForExistence(timeout: 10))
         snap("13-login")
         app.buttons["取消"].tap()
     }
@@ -104,6 +104,7 @@ final class SynoMusicUITests: XCTestCase {
         snap("14-welcome")
         app.buttons["连接我的群晖"].tap()
         XCTAssertTrue(app.staticTexts["连接你的音乐库"].waitForExistence(timeout: 10), "Login sheet should appear")
+        XCTAssertTrue(app.textFields["quickConnectID"].waitForExistence(timeout: 10), "QuickConnect ID should be the default connection method")
         snap("15-login")
         app.buttons["取消"].tap()
     }
@@ -113,6 +114,37 @@ final class SynoMusicUITests: XCTestCase {
         app.buttons["tab-favorites"].tap()
         XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
         snap("01-favorites")
+    }
+
+    func testCreateLocalPlaylistAndAddSong() throws {
+        app.terminate()
+        app.launchArguments = ["-reset", "-demo"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["tab-playlists"].tap()
+        XCTAssertTrue(app.staticTexts["我的歌单"].waitForExistence(timeout: 10))
+
+        app.buttons["createPlaylist"].tap()
+        let nameField = app.textFields["给歌单取个名字"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.typeText("通勤精选")
+        app.buttons["创建"].tap()
+        XCTAssertTrue(app.staticTexts["通勤精选"].waitForExistence(timeout: 10))
+
+        app.staticTexts["通勤精选"].tap()
+        XCTAssertTrue(app.staticTexts["自建歌单"].waitForExistence(timeout: 10))
+        app.buttons["addPlaylistTracks"].tap()
+
+        let addButton = app.buttons["addPlaylistSong-demo-7"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 10))
+        addButton.tap()
+        app.buttons["完成"].tap()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["songRow-demo-7"].waitForExistence(timeout: 10),
+            "The selected song should appear in the local playlist"
+        )
     }
 
     private func snap(_ name: String) {

@@ -40,6 +40,46 @@ struct AppPreferences: Codable, Equatable {
     var rememberPassword = true
     var hasCompletedOnboarding = false
     var searchHistory: [String] = []
+    var onlineLyricsEnabled = true
+    var audioCacheLimitBytes: Int64 = AudioCache.defaultLimitBytes
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case config
+        case demoEnabled
+        case appearance
+        case rememberPassword
+        case hasCompletedOnboarding
+        case searchHistory
+        case onlineLyricsEnabled
+        case audioCacheLimitBytes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        config = try container.decodeIfPresent(ServerConfiguration.self, forKey: .config)
+        demoEnabled = try container.decodeIfPresent(Bool.self, forKey: .demoEnabled) ?? false
+        appearance = try container.decodeIfPresent(Appearance.self, forKey: .appearance) ?? .system
+        rememberPassword = try container.decodeIfPresent(Bool.self, forKey: .rememberPassword) ?? true
+        hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
+        searchHistory = try container.decodeIfPresent([String].self, forKey: .searchHistory) ?? []
+        onlineLyricsEnabled = try container.decodeIfPresent(Bool.self, forKey: .onlineLyricsEnabled) ?? true
+        audioCacheLimitBytes = try container.decodeIfPresent(Int64.self, forKey: .audioCacheLimitBytes)
+            ?? AudioCache.defaultLimitBytes
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(config, forKey: .config)
+        try container.encode(demoEnabled, forKey: .demoEnabled)
+        try container.encode(appearance, forKey: .appearance)
+        try container.encode(rememberPassword, forKey: .rememberPassword)
+        try container.encode(hasCompletedOnboarding, forKey: .hasCompletedOnboarding)
+        try container.encode(searchHistory, forKey: .searchHistory)
+        try container.encode(onlineLyricsEnabled, forKey: .onlineLyricsEnabled)
+        try container.encode(audioCacheLimitBytes, forKey: .audioCacheLimitBytes)
+    }
 }
 
 @MainActor

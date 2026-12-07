@@ -41,6 +41,9 @@ public final class PlayerEngine {
 
     public var onTrackChanged: ((Song) -> Void)?
     public var onPlaybackRecorded: ((Song) -> Void)?
+    /// Called after a playable source is resolved. Local cache sources are
+    /// included so callers can distinguish them by `source.url.isFileURL`.
+    public var onSourceResolved: ((Song, StreamSource) -> Void)?
 
     public var currentSong: Song? { queue.current }
     public var isPlaying: Bool { status == .playing }
@@ -236,6 +239,7 @@ public final class PlayerEngine {
             do {
                 let source = try await self.resolveSource(song)
                 try Task.checkCancellation()
+                self.onSourceResolved?(song, source)
                 self.install(source: source, song: song)
                 if autoPlay {
                     self.resume()

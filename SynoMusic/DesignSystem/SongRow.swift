@@ -10,6 +10,7 @@ struct SongRow: View {
     var showFavorite: Bool = true
     var showMenu: Bool = true
     var showDuration: Bool = true
+    var playlistID: String?
 
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -89,11 +90,38 @@ struct SongRow: View {
                     } label: {
                         Label("加入播放队列", systemImage: "text.badge.plus")
                     }
+                    if !model.localPlaylists.isEmpty {
+                        Menu {
+                            ForEach(model.localPlaylists) { playlist in
+                                Button {
+                                    Task { await model.add(song, to: playlist) }
+                                } label: {
+                                    if model.playlistSongsCache[playlist.id]?.contains(where: { $0.id == song.id }) == true {
+                                        Label(playlist.displayName, systemImage: "checkmark")
+                                    } else {
+                                        Text(playlist.displayName)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label("加入歌单", systemImage: "music.note.list")
+                        }
+                    }
                     Divider()
                     Button {
                         Task { await model.toggleFavorite(song) }
                     } label: {
                         Label(isFavorite ? "取消喜欢" : "添加到我喜欢", systemImage: isFavorite ? "heart.slash" : "heart")
+                    }
+                    if let playlistID,
+                       let playlist = model.playlist(withID: playlistID),
+                       playlist.isLocal {
+                        Divider()
+                        Button(role: .destructive) {
+                            Task { await model.remove(song, from: playlist) }
+                        } label: {
+                            Label("从歌单移除", systemImage: "minus.circle")
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis")

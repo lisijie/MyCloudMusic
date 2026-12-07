@@ -25,12 +25,16 @@ public enum TimeFormatting {
 }
 
 public enum ByteFormatting {
-    public static func fileSize(_ bytes: Int) -> String {
-        guard bytes > 0 else { return "" }
+    public static func fileSize(_ bytes: Int64) -> String {
+        guard bytes > 0 else { return "0 MB" }
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useMB, .useGB]
         formatter.countStyle = .file
-        return formatter.string(fromByteCount: Int64(bytes))
+        return formatter.string(fromByteCount: bytes)
+    }
+
+    public static func fileSize(_ bytes: Int) -> String {
+        fileSize(Int64(bytes))
     }
 }
 

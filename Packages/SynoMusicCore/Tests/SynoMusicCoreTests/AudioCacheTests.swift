@@ -1,0 +1,170 @@
+import Foundation
+import XCTest
+@testable import SynoMusicCore
+
+final class AudioCacheTests: XCTestCase {
+    func testDefaultLimitIs500MB() {
+        XCTAssertEqual(AudioCache.defaultLimitBytes, 524_288_000)
+    }
+
+    func testStoresAudioAndResolvesItAsLocalSourceAcrossInstances() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+
+        let first = environment.makeCache(maxBytes: 100)
+        let song = makeSong(id: "one")
+        let stored = try await first.store(song: song, source: remoteSource(for: song))
+
+        XCTAssertEqual(stored?.byteCount, 16)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: stored!.url.path)[.size] as? Int, 16)
+
+        let second = environment.makeCache(maxBytes: 100)
+        let snapshot = try await second.snapshot()
+        XCTAssertEqual(snapshot.entries.map(\.song.id), ["one"])
+        XCTAssertEqual(snapshot.usedBytes, 16)
+
+        let source = await second.cachedSource(for: song)
+        XCTAssertEqual(source?.url, stored?.url)
+        XCTAssertEqual(source?.url.isFileURL, true)
+    }
+
+    func testLRUEvictsTheLeastRecentlyAccessedSong() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 10)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 30)
+        let first = makeSong(id: "first")
+        let second = makeSong(id: "second")
+        let third = makeSong(id: "third")
+        let fourth = makeSong(id: "fourth")
+
+        _ = try await cache.store(song: first, source: remoteSource(for: first))
+        environment.clock.advance(1)
+        _ = try await cache.store(song: second, source: remoteSource(for: second))
+        environment.clock.advance(1)
+        _ = try await cache.store(song: third, source: remoteSource(for: third))
+        environment.clock.advance(1)
+        _ = await cache.cachedSource(for: first)
+        environment.clock.advance(1)
+        _ = try await cache.store(song: fourth, source: remoteSource(for: fourth))
+
+        let snapshot = try await cache.snapshot()
+        XCTAssertEqual(Set(snapshot.entries.map(\.song.id)), Set(["first", "third", "fourth"]))
+        XCTAssertEqual(snapshot.usedBytes, 30)
+        let evictedSource = await cache.cachedSource(for: second)
+        XCTAssertNil(evictedSource)
+    }
+
+    func testLoweringLimitImmediatelyEvictsUntilUnderBudget() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 10)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 30)
+        for id in ["a", "b", "c"] {
+            let song = makeSong(id: id)
+            _ = try await cache.store(song: song, source: remoteSource(for: song))
+            environment.clock.advance(1)
+        }
+
+        try await cache.setLimit(20)
+        let snapshot = try await cache.snapshot()
+
+        XCTAssertEqual(snapshot.usedBytes, 20)
+        XCTAssertEqual(snapshot.entries.map(\.song.id), ["c", "b"])
+        let evictedSource = await cache.cachedSource(for: makeSong(id: "a"))
+        XCTAssertNil(evictedSource)
+    }
+
+    func testRejectsAFileLargerThanTheCacheLimit() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 20)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 10)
+        let song = makeSong(id: "large")
+        let stored = try await cache.store(song: song, source: remoteSource(for: song))
+        let snapshot = try await cache.snapshot()
+
+        XCTAssertNil(stored)
+        XCTAssertTrue(snapshot.entries.isEmpty)
+        XCTAssertEqual(snapshot.usedBytes, 0)
+    }
+
+    private func makeSong(id: String) -> Song {
+        Song(
+            id: id,
+            title: "Song \(id)",
+            artist: "Artist",
+            album: "Album",
+            duration: 180,
+            fileExtension: "mp3"
+        )
+    }
+
+    private func remoteSource(for song: Song) -> StreamSource {
+        StreamSource(
+            url: URL(string: "https://music.example.test/stream?id=\(song.id)")!,
+            headers: ["X-Test": "yes"]
+        )
+    }
+}
+
+private final class CacheTestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var date = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func now() -> Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return date
+    }
+
+    func advance(_ seconds: TimeInterval) {
+        lock.lock()
+        date = date.addingTimeInterval(seconds)
+        lock.unlock()
+    }
+}
+
+private struct CacheTestEnvironment {
+    let root: URL
+    let cacheDirectory: URL
+    let sourcesDirectory: URL
+    let payload: Data
+    let clock = CacheTestClock()
+
+    init(payloadSize: Int) throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioCacheTests-\(UUID().uuidString)", isDirectory: true)
+        cacheDirectory = root.appendingPathComponent("cache", isDirectory: true)
+        sourcesDirectory = root.appendingPathComponent("sources", isDirectory: true)
+        payload = Data((0..<payloadSize).map { UInt8($0 % 255) })
+        try FileManager.default.createDirectory(at: sourcesDirectory, withIntermediateDirectories: true)
+    }
+
+    func makeCache(maxBytes: Int64) -> AudioCache {
+        let clock = clock
+        let sourcesDirectory = sourcesDirectory
+        let payload = payload
+        return AudioCache(
+            directory: cacheDirectory,
+            maxBytes: maxBytes,
+            downloader: { request in
+                XCTAssertEqual(request.value(forHTTPHeaderField: "X-Test"), "yes")
+                let file = sourcesDirectory.appendingPathComponent(UUID().uuidString)
+                try payload.write(to: file)
+                let response = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 200,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "audio/mpeg"]
+                )!
+                return (file, response)
+            },
+            now: { clock.now() }
+        )
+    }
+
+    func cleanup() {
+        try? FileManager.default.removeItem(at: root)
+    }
+}

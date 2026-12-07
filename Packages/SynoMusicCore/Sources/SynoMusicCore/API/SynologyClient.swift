@@ -31,20 +31,41 @@ public actor SynologyClient {
     ) async throws -> AuthSession {
         disconnectInternal()
 
-        guard let baseURL = configuration.baseURL else {
-            throw SynologyError.invalidConfiguration("请填写 NAS 地址")
-        }
         guard !configuration.account.isEmpty else {
             throw SynologyError.invalidConfiguration("请填写 DSM 账号")
         }
         guard !password.isEmpty else {
             throw SynologyError.invalidConfiguration("请填写 DSM 密码")
         }
+        guard configuration.usesQuickConnect || !configuration.host.isEmpty else {
+            throw SynologyError.invalidConfiguration("请填写 NAS 地址")
+        }
 
-        self.configuration = configuration
+        var resolvedConfiguration = configuration
+        if let quickConnectID = configuration.quickConnectID {
+            let normalizedID = try QuickConnectResolver.normalizedID(quickConnectID)
+            let resolvedURL = try await QuickConnectResolver.resolve(
+                quickConnectID: normalizedID,
+                allowSelfSignedCertificates: configuration.allowSelfSignedCertificates
+            )
+            guard let host = resolvedURL.host else {
+                throw SynologyError.transport("QuickConnect 返回了无效的 NAS 地址")
+            }
+            resolvedConfiguration.host = host
+            resolvedConfiguration.port = resolvedURL.port
+                ?? (resolvedURL.scheme == "https" ? 443 : 80)
+            resolvedConfiguration.useHTTPS = resolvedURL.scheme == "https"
+            resolvedConfiguration.quickConnectID = normalizedID
+        }
+
+        guard let baseURL = resolvedConfiguration.baseURL else {
+            throw SynologyError.invalidConfiguration("请填写 NAS 地址")
+        }
+
+        self.configuration = resolvedConfiguration
         let delegate = ServerTrustDelegate(
-            expectedHost: configuration.host,
-            allowSelfSigned: configuration.allowSelfSignedCertificates
+            expectedHost: resolvedConfiguration.host,
+            allowSelfSigned: resolvedConfiguration.allowSelfSignedCertificates
         )
         trustDelegate = delegate
 
@@ -72,7 +93,7 @@ public actor SynologyClient {
         }
 
         var parameters: [String: String] = [
-            "account": configuration.account,
+            "account": resolvedConfiguration.account,
             "passwd": password,
             "session": "AudioStation",
             "format": "cookie",
@@ -92,7 +113,7 @@ public actor SynologyClient {
                 httpMethod: .post,
                 authenticated: false
             )
-            guard var auth = try SynologyParser.parseAuth(data, account: configuration.account) else {
+            guard var auth = try SynologyParser.parseAuth(data, account: resolvedConfiguration.account) else {
                 throw SynologyError.malformedResponse("登录成功但没有返回 session id")
             }
             if auth.sid.isEmpty, let sid = sessionCookieSID(baseURL: baseURL) {

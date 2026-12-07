@@ -5,6 +5,7 @@ struct ProfileView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @State private var showSignOutConfirm = false
+    @State private var showClearCacheConfirm = false
     @State private var showAbout = false
 
     var body: some View {
@@ -24,6 +25,7 @@ struct ProfileView: View {
 
                 serverSection
                 playbackSection
+                cacheSection
                 aboutSection
                 footer
             }
@@ -40,7 +42,15 @@ struct ProfileView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("会清除保存的登录凭据和本地音乐库缓存，「我喜欢」与最近播放会保留。")
+            Text("会清除保存的登录凭据和本地曲库索引，「我喜欢」、最近播放和已缓存音频会保留。")
+        }
+        .alert("清除歌曲缓存？", isPresented: $showClearCacheConfirm) {
+            Button("清除", role: .destructive) {
+                model.clearAudioCache()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("已播放并缓存在本机的音频会被删除，之后播放需要重新连接 NAS。")
         }
         .sheet(isPresented: $showAbout) {
             AboutView()
@@ -336,6 +346,37 @@ struct ProfileView: View {
 
                 divider
 
+                HStack(spacing: 10) {
+                    Image(systemName: "text.bubble")
+                        .font(.system(size: 14))
+                        .foregroundStyle(AppTheme.secondaryText(scheme))
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("在线补全歌词")
+                            .font(.system(size: 14))
+                            .foregroundStyle(AppTheme.primaryText(scheme))
+                        Text("NAS 缺词时查询 LRCLIB，成功结果会缓存在本机")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AppTheme.tertiaryText(scheme))
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { model.onlineLyricsEnabled },
+                            set: { model.setOnlineLyricsEnabled($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .tint(AppTheme.accent)
+                    .accessibilityIdentifier("onlineLyricsToggle")
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 64)
+
+                divider
+
                 Menu {
                     Button("关闭定时") { model.cancelSleepTimer() }
                     Divider()
@@ -385,6 +426,88 @@ struct ProfileView: View {
                     row(icon: "info.circle", title: "关于汐音", detail: "版本 \(appVersion)", showsChevron: true)
                 }
                 .buttonStyle(.plain)
+            }
+            .cardStyle(scheme, radius: 16)
+        }
+    }
+
+    private var cacheSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            sectionLabel("本地歌曲缓存")
+            VStack(spacing: 0) {
+                Menu {
+                    ForEach(AudioCacheLimitOption.allCases) { option in
+                        Button {
+                            Haptics.tap()
+                            model.setAudioCacheLimit(option.rawValue)
+                        } label: {
+                            Label(
+                                option.label,
+                                systemImage: model.audioCacheLimitBytes == option.rawValue
+                                    ? "checkmark"
+                                    : "internaldrive"
+                            )
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "internaldrive")
+                            .font(.system(size: 14))
+                            .foregroundStyle(AppTheme.secondaryText(scheme))
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("缓存大小")
+                                .font(.system(size: 14))
+                                .foregroundStyle(AppTheme.primaryText(scheme))
+                            Text("播放过的歌曲会保存在本机，超出后自动清理最久未播放的歌曲")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AppTheme.tertiaryText(scheme))
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Text(cacheUsageText)
+                            .font(.system(size: 11, design: .rounded).monospacedDigit())
+                            .foregroundStyle(AppTheme.accent)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9))
+                            .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 62)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("audioCacheSizeMenu")
+
+                divider
+
+                Button {
+                    showClearCacheConfirm = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 14))
+                            .foregroundStyle(model.cachedSongs.isEmpty
+                                ? AppTheme.tertiaryText(scheme)
+                                : AppTheme.accent)
+                            .frame(width: 24)
+                        Text("清除歌曲缓存")
+                            .font(.system(size: 14))
+                            .foregroundStyle(model.cachedSongs.isEmpty
+                                ? AppTheme.tertiaryText(scheme)
+                                : AppTheme.primaryText(scheme))
+                        Spacer()
+                        Text("\(model.cachedSongs.count) 首")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.cachedSongs.isEmpty)
+                .accessibilityIdentifier("clearAudioCache")
             }
             .cardStyle(scheme, radius: 16)
         }
@@ -478,8 +601,32 @@ struct ProfileView: View {
         return String(format: "%d:%02d", remaining / 60, remaining % 60)
     }
 
+    private var cacheUsageText: String {
+        "\(ByteFormatting.fileSize(model.audioCacheUsedBytes)) / \(ByteFormatting.fileSize(model.audioCacheLimitBytes))"
+    }
+
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
+}
+
+private enum AudioCacheLimitOption: Int64, CaseIterable, Identifiable {
+    case megabytes200 = 209_715_200
+    case megabytes500 = 524_288_000
+    case gigabytes1 = 1_073_741_824
+    case gigabytes2 = 2_147_483_648
+    case gigabytes5 = 5_368_709_120
+
+    var id: Int64 { rawValue }
+
+    var label: String {
+        switch self {
+        case .megabytes200: return "200 MB"
+        case .megabytes500: return "500 MB（默认）"
+        case .gigabytes1: return "1 GB"
+        case .gigabytes2: return "2 GB"
+        case .gigabytes5: return "5 GB"
+        }
     }
 }
 
@@ -527,7 +674,11 @@ struct AboutView: View {
                     VStack(spacing: 0) {
                         infoRow("播放引擎", "AVPlayer · 后台播放 · 锁屏控制")
                         divider
+                        infoRow("本地缓存", "默认 500 MB · LRU 自动清理")
+                        divider
                         infoRow("音乐服务", "Synology Audio Station Web API")
+                        divider
+                        infoRow("在线歌词", "LRCLIB（可选）")
                         divider
                         infoRow("界面", "SwiftUI · Observation")
                         divider
