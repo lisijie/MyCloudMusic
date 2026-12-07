@@ -199,6 +199,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - 暂不支持离线下载与本地缓存播放。
 - 暂不支持 QuickConnect 或带路径前缀的反向代理（例如 `https://example.com/music/`）。
 - 音频格式取决于 iOS AVFoundation；DSF、APE 等格式可能无法直接播放，FLAC / ALAC / WAV / MP3 / AAC 可正常使用。
+- 「允许自签名证书」只让登录和接口请求通过；AVPlayer 与封面加载使用系统网络栈，自签名 HTTPS 下可能拒绝播放/封面。遇到这种情况请改用局域网 HTTP、VPN 或在设备上信任群晖证书。
 - 为支持用户自定义的局域网 HTTP/HTTPS 地址，Info.plist 中开启了 ATS 任意加载。个人使用没有问题；若要上架 App Store，需要改为 HTTPS 并收紧 ATS 配置。
 - 当前仓库使用的 Bundle ID 是示例值，上架或长期使用前请改成你自己的。
 

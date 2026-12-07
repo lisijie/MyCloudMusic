@@ -211,7 +211,7 @@ struct ServerLoginView: View {
                             Text("允许自签名证书")
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
-                            Text("群晖默认的 HTTPS 证书不受系统信任时开启")
+                            Text("用于登录与接口请求；自签名证书下的音频串流仍建议改用 HTTP 或受信任证书")
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                         }
