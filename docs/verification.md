@@ -10,9 +10,9 @@ cd Packages/SynoMusicCore
 swift test
 ```
 
-结果：**37 tests, 0 failures**。
+结果：**40 tests, 0 failures**。
 
-覆盖：Audio Station JSON 解析（歌曲、歌单、歌词、API Info、错误码）、请求 URL/表单编码、播放队列（下一首、上一首、随机、循环、插入下一首、移除）、LRC 歌词解析与定位、本地喜欢/最近播放持久化、损坏文件恢复、每日推荐稳定性、拼音首字母分组、演示音频 WAV 头有效性。
+覆盖：Audio Station JSON 解析（歌曲、歌单、歌词、API Info、错误码、song_tag 艺术家优先级与 album_artist 回退、艺术家大小写合并）、请求 URL/表单编码、播放队列（下一首、上一首、随机、循环、插入下一首、移除）、LRC 歌词解析与定位、本地喜欢/最近播放持久化、损坏文件恢复、每日推荐稳定性、拼音首字母分组、演示音频 WAV 头有效性。
 
 ## 2. iOS App 构建
 
@@ -59,14 +59,25 @@ xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
   - 搜索 “Midnight” 得到歌曲/专辑结果
   - 进入歌单「深夜驾驶」，展示 6 首歌曲
   - 点击播放，出现迷你播放器并进入全屏播放器
-  - 演示音频真实播放（播放进度 0:04 → 0:05）
+  - 演示音频真实播放（播放进度 0:04 → 0:05）、黑胶唱片显示与旋转
   - 切换歌词，成功加载 “Headlights carve the empty road”
   - 打开播放队列
   - 进入「喜欢」「歌手」「歌手详情」「我的」，打开 NAS 登录页
 - `testFavoritesFirstScreen`
 - `testOnboardingFlow`（`-reset`）：欢迎页 → 登录页
 
-## 4. 网络层端到端探针
+## 4. 锁屏控制
+
+`NowPlayingController` 只启用：
+
+- `previousTrackCommand`（上一曲）
+- `playCommand` / `pauseCommand` / `togglePlayPauseCommand`（播放 / 暂停）
+- `nextTrackCommand`（下一曲）
+- `changePlaybackPositionCommand`（进度拖动）
+
+没有启用 `skipForwardCommand` / `skipBackwardCommand`，避免锁屏出现 ±15 秒按钮而挤掉上一曲/下一曲。系统锁屏最终渲染顺序为：**上一曲 · 播放/暂停 · 下一曲**。
+
+## 5. 网络层端到端探针
 
 ```bash
 python3 Scripts/mock_nas.py --port 18080 &
@@ -80,6 +91,7 @@ swift run --package-path Packages/SynoMusicCore SynoMusicProbe \
 LOGIN sid=MOCK-SID-123 token=MOCK-TOKEN-456
 SONGS total=3 page1=2 first=夜航
 SONGS page2=1
+ARTISTS first=晚风电台 second=Neon Harbor albumOnly=林间雨 effective=林间雨
 PLAYLISTS count=2 first=深夜驾驶
 PLAYLIST_SONGS count=2 first=Midnight Drive
 LYRICS lines=4
@@ -91,7 +103,12 @@ PROBE_OK
 
 验证了：API Info 发现、登录（sid + SynoToken）、分页、歌单列表/歌单歌曲、歌词、封面下载、音频流下载（URL 中带 `_sid`）、退出登录。
 
-## 5. 截图
+其中 `ARTISTS` 一行专门验证了歌手修复：
+
+- `second=Neon Harbor`：mock 的顶层 `artist` 故意写成 `WRONG TOP LEVEL ARTIST`，实际采用了 `song_tag.artist`；
+- `albumOnly=林间雨 / effective=林间雨`：mock 只提供 `song_tag.album_artist`，应用正确回退为专辑艺术家。
+
+## 6. 截图
 
 - 浅色：`docs/screenshots/`
 - 深色：`docs/screenshots-dark/`

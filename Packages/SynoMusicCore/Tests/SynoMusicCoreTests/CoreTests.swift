@@ -141,6 +141,23 @@ final class DemoContentTests: XCTestCase {
         XCTAssertEqual(data.count, 44 + Int(0.5 * Double(DemoAudioFactory.sampleRate)) * 2)
     }
 
+    func testArtistIndexIncludesAlbumArtistOnlySongsAndMatchesCaseInsensitively() {
+        let artistOnlySong = Song(
+            id: "album-only", title: "Album Only", artist: "", album: "夜航",
+            albumArtist: "晚风电台", duration: 100
+        )
+        let library = MusicLibrary(
+            songs: DemoContent.songs + [artistOnlySong],
+            playlists: DemoContent.playlists
+        )
+        let artist = library.artists.first { $0.name == "晚风电台" }
+        XCTAssertNotNil(artist)
+        XCTAssertEqual(artist?.songCount, 4)
+        let songs = library.songs(byArtistName: "晚风电台")
+        XCTAssertTrue(songs.contains { $0.id == "album-only" })
+        XCTAssertTrue(library.songs(byArtistName: " 晚风电台 ").count == 4)
+    }
+
     func testArtistSectionKeyUsesPinyinForChineseNames() {
         let artists = LibraryIndex.artists(from: DemoContent.songs)
         let lin = artists.first { $0.name == "林间雨" }

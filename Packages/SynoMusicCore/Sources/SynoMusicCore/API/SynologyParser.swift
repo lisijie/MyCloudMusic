@@ -89,15 +89,18 @@ public enum SynologyParser {
             ?? (path as NSString).lastPathComponent.replacingOccurrences(of: ".\(pathExtension)", with: "")
         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let artist = container.firstNonEmptyString("artist", "artist_name")
-            ?? tag?.firstNonEmptyString("artist", "artist_name")
+        // Audio Station's canonical metadata lives in additional.song_tag.
+        // Top-level fields are only a fallback: on some DSM builds they carry
+        // the display/album artist rather than the track artist.
+        let tagArtist = tag?.firstNonEmptyString("artist", "artist_name")
+        let topArtist = container.firstNonEmptyString("artist", "artist_name")
+        let tagAlbumArtist = tag?.firstNonEmptyString("album_artist", "albumartist")
+        let topAlbumArtist = container.firstNonEmptyString("album_artist", "albumartist")
+        let artist = tagArtist ?? tagAlbumArtist ?? topArtist ?? topAlbumArtist ?? ""
+        let albumArtist = tagAlbumArtist ?? tagArtist ?? topAlbumArtist ?? topArtist ?? artist
+        let album = tag?.firstNonEmptyString("album", "album_name")
+            ?? container.firstNonEmptyString("album", "album_name")
             ?? ""
-        let album = container.firstNonEmptyString("album", "album_name")
-            ?? tag?.firstNonEmptyString("album", "album_name")
-            ?? ""
-        let albumArtist = container.firstNonEmptyString("album_artist", "albumartist")
-            ?? tag?.firstNonEmptyString("album_artist", "albumartist")
-            ?? artist
 
         var duration = container.firstDouble("duration")
             ?? audio?.firstDouble("duration", "length")

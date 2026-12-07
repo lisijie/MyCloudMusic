@@ -149,6 +149,7 @@ final class AppModel {
 
         if ProcessInfo.processInfo.arguments.contains("-demo") {
             await startDemo()
+            handlePreviewArguments()
             return
         }
         if preferences.demoEnabled {
@@ -180,6 +181,18 @@ final class AppModel {
         } else if preferences.config != nil {
             // A server is saved but the password was not (or could not be read).
             showLogin = true
+        }
+    }
+
+    /// QA / screenshot helper: `-autoplay` starts a demo track and
+    /// `-openPlayer` opens the full player after the first frame.
+    private func handlePreviewArguments() {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("-autoplay"), !library.songs.isEmpty else { return }
+        let song = library.songs.first { $0.id == "demo-7" } ?? library.songs[0]
+        play(song, context: library.songs)
+        if arguments.contains("-openPlayer") {
+            showPlayer = true
         }
     }
 
@@ -524,8 +537,12 @@ final class AppModel {
     }
 
     func artistAlbums(_ artist: Artist) -> [Album] {
-        library.albums.filter { album in
-            (album.artist == artist.name) || library.songs(inAlbum: album).contains { $0.artist == artist.name }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+        return library.albums.filter { album in
+            let albumMatches = album.artist.compare(artist.name, options: options) == .orderedSame
+            return albumMatches || library.songs(inAlbum: album).contains {
+                $0.matchesArtist(named: artist.name)
+            }
         }
     }
 

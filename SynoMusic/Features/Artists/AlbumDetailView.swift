@@ -8,7 +8,11 @@ struct AlbumDetailView: View {
     @Environment(\.colorScheme) private var scheme
 
     private var songs: [Song] { model.albumSongs(album) }
-    private var artist: Artist? { model.artists.first { $0.name == album.displayArtist } }
+    private var artist: Artist? {
+        model.artists.first {
+            $0.name.compare(album.displayArtist, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) == .orderedSame
+        }
+    }
 
     var body: some View {
         ScrollView {

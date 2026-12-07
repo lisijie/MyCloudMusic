@@ -143,14 +143,12 @@ public struct MusicLibrary: Codable, Sendable, Equatable {
     }
 
     public func songs(byArtist artist: Artist) -> [Song] {
-        songs.filter { song in
-            song.artist == artist.name || song.albumArtist == artist.name
-        }
-        .sorted { $0.album.localizedStandardCompare($1.album) == .orderedAscending }
+        songs.filter { $0.matchesArtist(named: artist.name) }
+            .sorted { $0.album.localizedStandardCompare($1.album) == .orderedAscending }
     }
 
     public func songs(byArtistName name: String) -> [Song] {
-        songs.filter { $0.artist == name || $0.albumArtist == name }
+        songs.filter { $0.matchesArtist(named: name) }
     }
 
     public func playlist(withID id: String) -> Playlist? {
@@ -184,19 +182,23 @@ public enum LibraryIndex {
 
     public static func artists(from songs: [Song]) -> [Artist] {
         var order: [String] = []
+        var displayNames: [String: String] = [:]
         var buckets: [String: [Song]] = [:]
         for song in songs {
-            let name = song.artist.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { continue }
-            if buckets[name] == nil { order.append(name) }
-            buckets[name, default: []].append(song)
+            let display = song.unknownSafeArtist
+            let key = display.lowercased()
+            if buckets[key] == nil {
+                order.append(key)
+                displayNames[key] = display
+            }
+            buckets[key, default: []].append(song)
         }
-        return order.compactMap { name -> Artist? in
-            guard let bucket = buckets[name] else { return nil }
+        return order.compactMap { key -> Artist? in
+            guard let bucket = buckets[key], let display = displayNames[key] else { return nil }
             let albums = Set(bucket.map(\.albumKey))
             return Artist(
-                id: name,
-                name: name,
+                id: display,
+                name: display,
                 songCount: bucket.count,
                 albumCount: albums.count,
                 coverSongID: bucket.first?.coverID ?? bucket.first?.id

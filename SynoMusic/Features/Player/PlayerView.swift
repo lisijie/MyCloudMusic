@@ -42,7 +42,7 @@ struct PlayerView: View {
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: max(0, min(geometry.size.width - 64, 330)))
+                        .frame(height: max(0, min(geometry.size.width - 64, 340)))
                         .animation(.easeInOut(duration: 0.28), value: showLyrics)
 
                         Spacer(minLength: 8)
@@ -213,47 +213,16 @@ struct PlayerView: View {
     // MARK: - Artwork
 
     private func artworkView(song: Song, size: CGSize) -> some View {
-        let side = max(0, min(size.width - 76, 300))
-        return ZStack {
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [Color.black.opacity(0.7), Color.black.opacity(0.2)],
-                        center: .center,
-                        startRadius: side * 0.2,
-                        endRadius: side * 0.62
-                    )
-                )
-                .frame(width: side * 0.98, height: side * 0.98)
-                .overlay(
-                    Circle().strokeBorder(.white.opacity(0.06), lineWidth: 1)
-                )
-                .offset(x: side * 0.12, y: -side * 0.03)
-
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(.white.opacity(0.06))
-                .frame(width: side + 16, height: side + 16)
-
-            Group {
-                if let artwork {
-                    Image(uiImage: artwork)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    ArtworkTile(seed: song.visualSeed, title: song.unknownSafeTitle, cornerRadius: 22)
-                }
-            }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
-            )
-            .shadow(color: .black.opacity(0.45), radius: 26, y: 18)
-            .scaleEffect(model.player.isPlaying ? 1 : 0.955)
-            .animation(.easeInOut(duration: 0.5), value: model.player.isPlaying)
-        }
+        let diameter = max(170, min(size.width - 88, 312))
+        return VinylRecordView(
+            song: song,
+            artwork: artwork,
+            diameter: diameter,
+            isPlaying: model.player.isPlaying
+        )
+        .id(song.id)
         .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
     }
 
     // MARK: - Song info

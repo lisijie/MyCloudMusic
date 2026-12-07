@@ -143,28 +143,10 @@ final class NowPlayingController {
             return .success
         }
 
-        center.skipForwardCommand.isEnabled = true
-        center.skipForwardCommand.preferredIntervals = [15]
-        center.skipForwardCommand.addTarget { [weak self] event in
-            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? 15
-            Task { @MainActor in
-                guard let self else { return }
-                self.player.seek(to: self.player.currentTime + interval)
-                self.refresh()
-            }
-            return .success
-        }
-
-        center.skipBackwardCommand.isEnabled = true
-        center.skipBackwardCommand.preferredIntervals = [15]
-        center.skipBackwardCommand.addTarget { [weak self] event in
-            let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? 15
-            Task { @MainActor in
-                guard let self else { return }
-                self.player.seek(to: self.player.currentTime - interval)
-                self.refresh()
-            }
-            return .success
-        }
+        // Keep the lock screen to exactly: 上一曲 · 播放/暂停 · 下一曲.
+        // Enabling skipForward/skipBackward would insert ±15s buttons and can
+        // displace the previous/next buttons.
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
     }
 }

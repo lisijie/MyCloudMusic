@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00C7C2201A5296B308B1DE84 /* VinylRecordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78C6E1C429D4604D0F8B0ED7 /* VinylRecordView.swift */; };
 		03927140E4773E9205593710 /* ArtistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5493E272501390BB3BF3F2 /* ArtistDetailView.swift */; };
 		191E6E64D76CACBEEF4022CD /* MediaCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A15305072BE17F89DED543 /* MediaCards.swift */; };
 		1F9FC5A52AB1938C0653571C /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37500B5D4DA6666B6474495C /* QueueView.swift */; };
@@ -69,6 +70,7 @@
 		5667AFD3BEB8300CD6EB8B5B /* SynoMusic.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SynoMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6396BAF232FD9E23D6A0DA05 /* SynoMusicApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SynoMusicApp.swift; sourceTree = "<group>"; };
 		71ED32135DB62BF7DB60C709 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		78C6E1C429D4604D0F8B0ED7 /* VinylRecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VinylRecordView.swift; sourceTree = "<group>"; };
 		7E50929A6039B0C8F814504D /* PlaylistsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistsView.swift; sourceTree = "<group>"; };
 		95002272569AFEA89A29DA81 /* NowPlayingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingController.swift; sourceTree = "<group>"; };
 		99A15305072BE17F89DED543 /* MediaCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCards.swift; sourceTree = "<group>"; };
@@ -199,6 +201,7 @@
 				09F7ECCBD58A5F2B294F250D /* MiniPlayer.swift */,
 				14F079FD689B6E6829AEE566 /* PlayerView.swift */,
 				37500B5D4DA6666B6474495C /* QueueView.swift */,
+				78C6E1C429D4604D0F8B0ED7 /* VinylRecordView.swift */,
 			);
 			path = Player;
 			sourceTree = "<group>";
@@ -394,6 +397,7 @@
 				C99D4A0311B7869075D7C407 /* SongRow.swift in Sources */,
 				36567D212C5F0724F5C53CD9 /* SynoMusicApp.swift in Sources */,
 				2FCFA9695E8A419632B656BC /* Theme.swift in Sources */,
+				00C7C2201A5296B308B1DE84 /* VinylRecordView.swift in Sources */,
 				B847CA9E4DF9D9883F45CB10 /* WelcomeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

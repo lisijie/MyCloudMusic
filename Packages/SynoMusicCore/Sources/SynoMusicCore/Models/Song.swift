@@ -60,9 +60,37 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
         self.addedAt = addedAt
     }
 
+    public static let unknownArtistName = "未知歌手"
+
     public var unknownSafeTitle: String { title.isEmpty ? "未知歌曲" : title }
-    public var unknownSafeArtist: String { artist.isEmpty ? "未知歌手" : artist }
     public var unknownSafeAlbum: String { album.isEmpty ? "未知专辑" : album }
+
+    /// Some libraries only fill in album_artist. Use it rather than dropping
+    /// the song from the artist browser.
+    public var effectiveArtist: String {
+        let primary = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !primary.isEmpty { return primary }
+        return albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public var unknownSafeArtist: String {
+        let value = effectiveArtist
+        return value.isEmpty ? Self.unknownArtistName : value
+    }
+
+    public func matchesArtist(named name: String) -> Bool {
+        let needle = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return false }
+        if needle == Self.unknownArtistName, effectiveArtist.isEmpty {
+            return true
+        }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+        let candidates = [artist, albumArtist, effectiveArtist]
+        return candidates.contains {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                .compare(needle, options: options) == .orderedSame
+        }
+    }
 
     /// Stable key shared by songs of the same album.
     public var albumKey: String {
@@ -93,6 +121,7 @@ extension Song {
             || artist.lowercased().contains(needle)
             || album.lowercased().contains(needle)
             || albumArtist.lowercased().contains(needle)
+            || effectiveArtist.lowercased().contains(needle)
             || genre.lowercased().contains(needle)
     }
 }

@@ -35,9 +35,6 @@ SONGS = [
     {
         "id": "101",
         "title": "夜航",
-        "artist": "晚风电台",
-        "album": "夜航",
-        "album_artist": "晚风电台",
         "path": "/music/晚风电台/夜航/01 夜航.flac",
         "additional": {
             "song_tag": {"album": "夜航", "artist": "晚风电台", "album_artist": "晚风电台",
@@ -50,9 +47,9 @@ SONGS = [
     {
         "id": "102",
         "title": "Midnight Drive",
-        "artist": "Neon Harbor",
-        "album": "Midnight Drive",
-        "album_artist": "Neon Harbor",
+        "artist": "WRONG TOP LEVEL ARTIST",
+        "album": "Wrong Album",
+        "album_artist": "Wrong Album Artist",
         "path": "/music/Neon Harbor/Midnight Drive/01 Midnight Drive.mp3",
         "additional": {
             "song_tag": {"album": "Midnight Drive", "artist": "Neon Harbor",
@@ -66,12 +63,9 @@ SONGS = [
     {
         "id": "103",
         "title": "雨后森林",
-        "artist": "林间雨",
-        "album": "雨后森林",
-        "album_artist": "林间雨",
         "path": "/music/林间雨/雨后森林/01 雨后森林.flac",
         "additional": {
-            "song_tag": {"album": "雨后森林", "artist": "林间雨", "album_artist": "林间雨",
+            "song_tag": {"album": "雨后森林", "album_artist": "林间雨",
                          "track": 1, "disc": 1, "year": 2023, "genre": "民谣"},
             "song_audio": {"bitrate": 1050, "frequency": 48000, "duration": 185,
                            "codec": "flac", "filesize": 26000000},

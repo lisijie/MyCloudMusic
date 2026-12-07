@@ -42,6 +42,9 @@ struct SynoMusicProbe {
         print("SONGS total=\(page1.total) page1=\(page1.songs.count) first=\(page1.songs.first?.title ?? "-")")
         let page2 = try await service.fetchSongsPage(offset: 2, limit: 2)
         print("SONGS page2=\(page2.songs.count)")
+        let secondArtist = page1.songs.count > 1 ? page1.songs[1].artist : "-"
+        let third = page2.songs.first
+        print("ARTISTS first=\(page1.songs[0].artist) second=\(secondArtist) albumOnly=\(third?.artist ?? "-") effective=\(third?.unknownSafeArtist ?? "-")")
 
         let playlists = try await service.fetchPlaylists()
         print("PLAYLISTS count=\(playlists.count) first=\(playlists.first?.name ?? "-")")

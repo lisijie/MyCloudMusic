@@ -52,6 +52,30 @@ final class SynologyParserTests: XCTestCase {
         XCTAssertEqual(song.albumArtist, "Mori")
     }
 
+    func testPrefersNestedSongTagArtistOverTopLevelArtist() throws {
+        let json = """
+        {"data":{"songs":[
+          {"id":"1","title":"Track","artist":"Album Artist (top level)","album":"Album",
+           "additional":{"song_tag":{"artist":"Track Artist","album_artist":"Album Artist"}}}
+        ]}}
+        """
+        let song = try XCTUnwrap(SynologyParser.parseSongPage(try payload(json)).songs.first)
+        XCTAssertEqual(song.artist, "Track Artist")
+        XCTAssertEqual(song.albumArtist, "Album Artist")
+        XCTAssertEqual(song.effectiveArtist, "Track Artist")
+    }
+
+    func testFallsBackToAlbumArtistWhenArtistTagIsMissing() throws {
+        let json = """
+        {"data":{"songs":[
+          {"id":"2","title":"Track","additional":{"song_tag":{"album_artist":"只说专辑的歌手","album":"Album"}}}
+        ]}}
+        """
+        let song = try XCTUnwrap(SynologyParser.parseSongPage(try payload(json)).songs.first)
+        XCTAssertEqual(song.artist, "只说专辑的歌手")
+        XCTAssertEqual(song.unknownSafeArtist, "只说专辑的歌手")
+    }
+
     func testParsesPlaylists() throws {
         let json = """
         {"success":true,"data":{"total":2,"playlists":[
