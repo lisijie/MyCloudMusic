@@ -25,6 +25,115 @@ struct DetailBackdrop: View {
     }
 }
 
+struct AllAlbumsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+    @State private var query = ""
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 16, alignment: .top),
+        GridItem(.flexible(), spacing: 16, alignment: .top)
+    ]
+
+    private var albums: [Album] {
+        guard !query.isEmpty else { return model.albums }
+        let needle = query.lowercased()
+        return model.albums.filter {
+            $0.displayName.lowercased().contains(needle)
+                || $0.displayArtist.lowercased().contains(needle)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(model.albums.count) 张专辑")
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(AppTheme.primaryText(scheme))
+                        Text("按专辑整理的全部音乐")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    }
+                    Spacer()
+                    Image(systemName: "rectangle.stack.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(AppTheme.accent)
+                        .frame(width: 38, height: 38)
+                        .background(AppTheme.accent.opacity(0.09))
+                        .clipShape(Circle())
+                }
+
+                if model.albums.count > 6 {
+                    InlineSearchField(text: $query, placeholder: "搜索专辑或歌手")
+                }
+
+                if albums.isEmpty {
+                    EmptyStateView(
+                        icon: query.isEmpty ? "rectangle.stack" : "magnifyingglass",
+                        title: query.isEmpty ? "还没有专辑" : "没有找到相关专辑",
+                        message: query.isEmpty
+                            ? "连接 NAS 并同步音乐后，专辑会出现在这里。"
+                            : "换个关键词试试。"
+                    )
+                    .padding(.top, 20)
+                } else {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                        ForEach(albums) { album in
+                            NavigationLink(value: Route.album(album)) {
+                                AllAlbumTile(album: album)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("allAlbum-\(album.id)")
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 30)
+        }
+        .scrollIndicators(.hidden)
+        .background(AppTheme.background(scheme).ignoresSafeArea())
+        .navigationTitle("所有专辑")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AllAlbumTile: View {
+    let album: Album
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Group {
+                if let song = model.representativeSong(for: album) {
+                    SongArtwork(song: song, cornerRadius: 14)
+                } else {
+                    StaticArtwork(
+                        seed: StableHash.seed(album.displayName + album.displayArtist),
+                        title: album.displayName,
+                        cornerRadius: 14
+                    )
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .shadow(color: .black.opacity(0.08), radius: 8, y: 4)
+
+            Text(album.displayName)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(AppTheme.primaryText(scheme))
+                .lineLimit(1)
+            Text("\(album.displayArtist) · \(album.songCount) 首")
+                .font(.system(size: 11))
+                .foregroundStyle(AppTheme.secondaryText(scheme))
+                .lineLimit(1)
+        }
+    }
+}
+
 struct SmartSongCollectionView: View {
     let title: String
     let subtitle: String

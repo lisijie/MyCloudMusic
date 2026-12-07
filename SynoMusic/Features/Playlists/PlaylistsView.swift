@@ -98,23 +98,17 @@ struct PlaylistsView: View {
     private var shortcuts: some View {
         LazyVGrid(columns: columns, spacing: 14) {
             NavigationLink {
-                SmartSongCollectionView(
-                    title: "我喜欢的音乐",
-                    subtitle: "私藏心动旋律",
-                    icon: "heart.fill",
-                    colors: [Color(hex: 0xF45D67), Color(hex: 0xEF7A6F)],
-                    songs: model.favorites,
-                    emptyTitle: "还没有喜欢的音乐",
-                    emptyMessage: "在歌曲列表点击爱心，喜欢的音乐会出现在这里。"
-                )
+                AllAlbumsView()
             } label: {
                 PlaylistShortcutCard(
-                    title: "我喜欢的音乐",
-                    count: model.favorites.count,
-                    icon: "heart.fill",
+                    title: "所有专辑",
+                    count: model.albums.count,
+                    countUnit: "张",
+                    icon: "rectangle.stack.fill",
                     colors: [Color(hex: 0xF45D67), Color(hex: 0xEF7A6F)]
                 )
             }
+            .accessibilityIdentifier("allAlbumsShortcut")
 
             NavigationLink {
                 SmartSongCollectionView(
@@ -243,6 +237,7 @@ struct PlaylistsView: View {
 private struct PlaylistShortcutCard: View {
     let title: String
     let count: Int
+    var countUnit: String = "首"
     let icon: String
     let colors: [Color]
 
@@ -275,7 +270,7 @@ private struct PlaylistShortcutCard: View {
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text("\(count) 首")
+                Text("\(count) \(countUnit)")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white.opacity(0.68))
             }
