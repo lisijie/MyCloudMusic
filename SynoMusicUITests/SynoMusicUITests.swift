@@ -38,7 +38,13 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(allAlbums.waitForExistence(timeout: 5))
         allAlbums.tap()
         XCTAssertTrue(app.staticTexts["按专辑整理的全部音乐"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["夜航"].waitForExistence(timeout: 10))
+        let nightAlbum = app.buttons["allAlbum-晚风电台|夜航"]
+        XCTAssertTrue(nightAlbum.waitForExistence(timeout: 10))
+        nightAlbum.tap()
+        XCTAssertTrue(app.staticTexts["播放全部"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["播放全部"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
 
         let playlist = app.descendants(matching: .any)["gridPlaylist-demo-playlist-1"]

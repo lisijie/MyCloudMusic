@@ -67,7 +67,7 @@
 		423A2B4CF673BA6DFEE9CDC9 /* SongRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongRow.swift; sourceTree = "<group>"; };
 		45FFFDDCD93F63FCCA35A6CE /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		51158F247FA87076F5ABB6D4 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
-		5667AFD3BEB8300CD6EB8B5B /* SynoMusic.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SynoMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5667AFD3BEB8300CD6EB8B5B /* SynoMusic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SynoMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6396BAF232FD9E23D6A0DA05 /* SynoMusicApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SynoMusicApp.swift; sourceTree = "<group>"; };
 		71ED32135DB62BF7DB60C709 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		78C6E1C429D4604D0F8B0ED7 /* VinylRecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VinylRecordView.swift; sourceTree = "<group>"; };
@@ -326,7 +326,6 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					28ACD3684F3C500B313FC9FF = {
-						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					7B51D1668A717042E3576AC9 = {
@@ -428,7 +427,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 56FK2YC3NU;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SynoMusic/Info.plist;
@@ -451,7 +450,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 56FK2YC3NU;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SynoMusic/Info.plist;
