@@ -13,7 +13,10 @@ let package = Package(
     targets: [
         .target(
             name: "SynoMusicCore",
-            path: "Sources/SynoMusicCore"
+            path: "Sources/SynoMusicCore",
+            linkerSettings: [
+                .linkedLibrary("sqlite3")
+            ]
         ),
         .executableTarget(
             name: "SynoMusicProbe",

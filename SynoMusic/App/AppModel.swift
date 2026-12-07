@@ -78,8 +78,7 @@ final class AppModel {
 
     @ObservationIgnored let player: PlayerEngine
     @ObservationIgnored private let router: ServiceRouter
-    @ObservationIgnored private let libraryStore = LibraryStore()
-    @ObservationIgnored private let libraryCache = LibraryCache()
+    @ObservationIgnored private let database: MusicDatabase
     @ObservationIgnored private let credentials = KeychainCredentialStore()
     @ObservationIgnored private let preferencesStore = PreferencesStore()
 
@@ -92,8 +91,17 @@ final class AppModel {
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
     @ObservationIgnored private var coverURLCache: [String: URL] = [:]
     @ObservationIgnored private var syncGeneration = 0
+    @ObservationIgnored private var activeScope: LibraryScope = .live
 
     init() {
+        let database: MusicDatabase
+        do {
+            database = try MusicDatabase()
+        } catch {
+            database = MusicDatabase.inMemory()
+        }
+        self.database = database
+
         let router = ServiceRouter()
         self.router = router
         self.player = PlayerEngine(resolveSource: { song in
@@ -116,8 +124,10 @@ final class AppModel {
                 credentials.deletePassword(account: config.account, host: config.host)
             }
             preferencesStore.clear()
-            await libraryStore.reset()
-            await libraryCache.clear()
+            try? await database.reset()
+            activeScope = .live
+        } else {
+            try? await database.migrateLegacyJSONIfNeeded()
         }
 
         preferences = preferencesStore.load()
@@ -142,7 +152,8 @@ final class AppModel {
         controller.activate()
 
         await loadLocalState()
-        if preferences.config != nil, let cached = await libraryCache.load() {
+        if preferences.config != nil,
+           let cached = (try? await database.loadLibrary()) ?? nil {
             library = cached
             dailySongs = DailyMix.songs(from: cached.songs, limit: 30)
         }
@@ -243,6 +254,7 @@ final class AppModel {
             }
 
             connection = .connected(nickname: config.displayName ?? config.account, server: config.displayAddress)
+            activeScope = .live
             coverURLCache = [:]
             player.stopAndClear()
             nowPlaying?.clear()
@@ -272,7 +284,8 @@ final class AppModel {
         }
         client = nil
         await router.set(nil)
-        await libraryCache.clear()
+        try? await database.clearLibraryCache()
+        activeScope = .live
         if let config = preferences.config {
             credentials.deletePassword(account: config.account, host: config.host)
         }
@@ -310,6 +323,7 @@ final class AppModel {
         savePreferences()
 
         connection = .demo
+        activeScope = .demo
         library = DemoContent.library
         playlistSongsCache = [:]
         playlistLoadingIDs = []
@@ -323,10 +337,14 @@ final class AppModel {
         showLogin = false
         showPlayer = false
 
-        if !preferences.demoSeeded {
-            await seedDemoUserData()
-            preferences.demoSeeded = true
-            savePreferences()
+        let demoSeedCompleted = await database.demoSeedCompleted()
+        if !demoSeedCompleted {
+            let demoFavorites = (try? await database.favorites(scope: .demo)) ?? []
+            let demoRecent = (try? await database.recent(limit: 1, scope: .demo)) ?? []
+            if demoFavorites.isEmpty && demoRecent.isEmpty {
+                await seedDemoUserData()
+            }
+            try? await database.markDemoSeedCompleted()
         }
         await loadLocalState()
     }
@@ -395,10 +413,18 @@ final class AppModel {
             }
 
             var playlists: [Playlist] = []
+            var playlistsLoaded = false
             do {
                 playlists = try await service.fetchPlaylists()
+                playlistsLoaded = true
             } catch {
                 syncError = "歌曲已同步，但歌单加载失败：\(error.localizedDescription)"
+            }
+            if !playlistsLoaded,
+               let cached = (try? await database.loadLibrary()) ?? nil {
+                // Do not wipe a usable playlist cache just because this one
+                // request failed.
+                playlists = cached.playlists
             }
 
             guard generation == syncGeneration else { return }
@@ -406,8 +432,11 @@ final class AppModel {
             playlistSongsCache = [:]
             dailySongs = DailyMix.songs(from: songs, limit: 30)
             serverDescription = await service.serverDescription()
-            await libraryCache.save(library)
-            await libraryStore.replaceSongs(songs)
+            do {
+                try await database.saveLibrary(library)
+            } catch {
+                syncError = "本地数据库写入失败：\(error.localizedDescription)"
+            }
             await loadLocalState()
         } catch {
             guard generation == syncGeneration else { return }
@@ -421,25 +450,31 @@ final class AppModel {
     }
 
     private func loadLocalState() async {
-        favorites = await libraryStore.favorites()
-        favoriteIDs = Set(favorites.map(\.id))
-        recentSongs = await libraryStore.recent(limit: 30)
+        do {
+            favorites = try await database.favorites(scope: activeScope)
+            favoriteIDs = Set(favorites.map(\.id))
+            recentSongs = try await database.recent(limit: 30, scope: activeScope)
+        } catch {
+            favorites = []
+            favoriteIDs = []
+            recentSongs = []
+        }
     }
 
     private func seedDemoUserData() async {
-        let existingFavorites = await libraryStore.favorites()
+        let existingFavorites = (try? await database.favorites(scope: .demo)) ?? []
         if existingFavorites.isEmpty {
-            for id in DemoContent.initialFavoriteIDs {
+            for id in DemoContent.initialFavoriteIDs.reversed() {
                 if let song = DemoContent.song(id: id) {
-                    await libraryStore.toggleFavorite(song)
+                    _ = try? await database.toggleFavorite(song, scope: .demo)
                 }
             }
         }
-        let existingRecent = await libraryStore.recent(limit: 1)
+        let existingRecent = (try? await database.recent(limit: 1, scope: .demo)) ?? []
         if existingRecent.isEmpty {
             for id in DemoContent.initialRecentIDs.reversed() {
                 if let song = DemoContent.song(id: id) {
-                    await libraryStore.recordPlay(song)
+                    try? await database.recordPlay(song, scope: .demo)
                 }
             }
         }
@@ -514,11 +549,18 @@ final class AppModel {
         do {
             let songs = try await service.fetchPlaylistSongs(id: playlist.id)
             playlistSongsCache[playlist.id] = songs
+            try? await database.savePlaylistSongs(playlistID: playlist.id, songs: songs)
             if let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
                 library.playlists[index].songCount = songs.count
             }
             return songs
         } catch {
+            let cached = (try? await database.playlistSongs(playlistID: playlist.id)) ?? []
+            if !cached.isEmpty {
+                playlistSongsCache[playlist.id] = cached
+                showToast("网络不可用，已加载本地缓存的歌单", icon: "wifi.slash")
+                return cached
+            }
             showToast("歌单加载失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
             return []
         }
@@ -547,7 +589,13 @@ final class AppModel {
     }
 
     func toggleFavorite(_ song: Song) async {
-        let liked = await libraryStore.toggleFavorite(song)
+        let liked: Bool
+        do {
+            liked = try await database.toggleFavorite(song, scope: activeScope)
+        } catch {
+            showToast("收藏失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            return
+        }
         await loadLocalState()
         Haptics.success()
         showToast(
@@ -624,8 +672,10 @@ final class AppModel {
     }
 
     private func recordPlayback(_ song: Song) async {
-        await libraryStore.recordPlay(song)
-        recentSongs = await libraryStore.recent(limit: 30)
+        try? await database.recordPlay(song, scope: activeScope)
+        if let recent = try? await database.recent(limit: 30, scope: activeScope) {
+            recentSongs = recent
+        }
     }
 
     // MARK: - Search

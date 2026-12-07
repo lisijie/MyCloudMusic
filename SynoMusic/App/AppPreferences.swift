@@ -36,7 +36,6 @@ enum Appearance: String, Codable, CaseIterable, Identifiable, Sendable {
 struct AppPreferences: Codable, Equatable {
     var config: ServerConfiguration?
     var demoEnabled = false
-    var demoSeeded = false
     var appearance: Appearance = .system
     var rememberPassword = true
     var hasCompletedOnboarding = false

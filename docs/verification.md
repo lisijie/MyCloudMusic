@@ -10,9 +10,9 @@ cd Packages/SynoMusicCore
 swift test
 ```
 
-结果：**40 tests, 0 failures**。
+结果：**46 tests, 0 failures**。
 
-覆盖：Audio Station JSON 解析（歌曲、歌单、歌词、API Info、错误码、song_tag 艺术家优先级与 album_artist 回退、艺术家大小写合并）、请求 URL/表单编码、播放队列（下一首、上一首、随机、循环、插入下一首、移除）、LRC 歌词解析与定位、本地喜欢/最近播放持久化、损坏文件恢复、每日推荐稳定性、拼音首字母分组、演示音频 WAV 头有效性。
+覆盖：Audio Station JSON 解析（歌曲、歌单、歌词、API Info、错误码、song_tag 艺术家优先级与 album_artist 回退、艺术家大小写合并）、请求 URL/表单编码、播放队列（下一首、上一首、随机、循环、插入下一首、移除）、LRC 歌词解析与定位、SQLite 曲库/歌单/歌单歌曲/喜欢/最近播放持久化、live/demo 作用域隔离、旧 JSON 迁移、重置、每日推荐稳定性、拼音首字母分组、演示音频 WAV 头有效性。
 
 ## 2. iOS App 构建
 
@@ -108,7 +108,33 @@ PROBE_OK
 - `second=Neon Harbor`：mock 的顶层 `artist` 故意写成 `WRONG TOP LEVEL ARTIST`，实际采用了 `song_tag.artist`；
 - `albumOnly=林间雨 / effective=林间雨`：mock 只提供 `song_tag.album_artist`，应用正确回退为专辑艺术家。
 
-## 6. 截图
+## 6. SQLite 本地数据库
+
+数据库文件：`Application Support/SynoMusic/music.sqlite3`（WAL 模式）。
+
+模拟器中实际创建的表：
+
+```
+songs  playlists  playlist_songs  favorites  recent_plays  app_meta
+```
+
+启动演示模式后的实际数据：
+
+```
+songs|10
+favorites|4
+recent|6
+playlists|0
+playlist_songs|0
+scopes: demo|4 (favorites), demo|6 (recent)
+```
+
+- 喜欢/最近播放按 `scope`（`live` / `demo`）隔离，避免演示数据污染真实 NAS 收藏。
+- 歌单详情首次打开时会从 API 拉取并写入 `playlist_songs`；之后离线打开会回退到 SQLite 缓存。
+- 旧版本的 `user-library.json` / `library-cache.json` 会在首次启动时迁移进 SQLite，并归档为 `.migrated`。
+- 歌手的 `artist` / `album_artist` 字段保存在 `songs` 表中，界面从歌曲 metadata 聚合歌手；两者都为空时显示「未知歌手」。
+
+## 7. 截图
 
 - 浅色：`docs/screenshots/`
 - 深色：`docs/screenshots-dark/`

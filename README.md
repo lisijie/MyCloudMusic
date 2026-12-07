@@ -27,6 +27,7 @@
   - AirPlay 路由、睡眠定时
 - **系统集成**：后台播放、锁屏与控制中心播放信息（上一曲 / 播放暂停 / 下一曲）、远程控制、iOS 26 灵动岛封面。
 - **NAS 连接**：DSM 账号登录（含两步验证）、Audio Station 版本自动发现、HTTPS / 自签名证书选项、共享与个人音乐库。
+- **本地 SQLite 数据库**：喜欢、最近播放、曲库、歌单和歌单歌曲缓存统一存入 `music.sqlite3`；喜欢/最近按 live/demo 分开，升级时自动迁移旧 JSON 数据。
 - **演示模式**：没有 NAS 也能完整体验。内置原创示例曲库，并用本地实时合成的音频真实播放。
 - **深色模式**、iPhone 小屏适配、系统钥匙串保存密码。
 
@@ -107,7 +108,7 @@ cd Packages/SynoMusicCore
 swift test
 ```
 
-当前 **40 个单元测试**全部通过，覆盖 API 解析、请求编码、播放队列、歌词、本地存储与演示音频。
+当前 **46 个单元测试**全部通过，覆盖 API 解析、请求编码、播放队列、歌词、本地存储与演示音频。
 
 ### iOS App 构建（模拟器、免签名）
 
@@ -166,14 +167,14 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 ├── Models/                    Song / Album / Artist / Playlist / 队列 / LRC
 ├── API/                       SynologyClient、Audio Station 服务与容错解析
 ├── Playback/                  PlayerEngine（AVPlayer + 音频会话）
-├── Store/                     喜欢与最近播放 JSON、钥匙串、库缓存
+├── Store/                     SQLite 音乐库数据库、钥匙串凭据
 └── Support/                   演示内容、WAV 合成、格式化工具
 ```
 
 - **UI**：SwiftUI + Observation（`@Observable` / `@Environment`）。
 - **播放**：`AVPlayer` + `AVAudioSession(.playback)`，`MPNowPlayingInfoCenter` 与 `MPRemoteCommandCenter` 实现锁屏和控制中心。
 - **网络**：async/await `URLSession`，通过 `SYNO.API.Info` 自动发现接口路径与最高版本，兼容 DSM 6/7 的版本差异。
-- **持久化**：喜欢、最近播放和音乐库缓存写入 Application Support；密码存入系统钥匙串。
+- **持久化**：SQLite 数据库（Application Support/SynoMusic/music.sqlite3）保存曲库、歌单、歌单歌曲缓存、喜欢和最近播放；喜欢/最近按 `live` / `demo` 作用域隔离；密码存入系统钥匙串。
 - **封面**：自定义 `CoverImageCache`（内存 + URLCache）；无封面时根据歌曲信息生成渐变封面。
 - **歌词**：Audio Station `getlyrics` + 自写 LRC 解析器，支持多时间戳、offset 与纯文本歌词回退。
 
@@ -225,7 +226,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - `Packages/SynoMusicCore`：核心逻辑 Swift Package
 - `SynoMusicUITests`：XCUITest
 - `Scripts/mock_nas.py`：Audio Station 协议 mock
-- `docs/verification.md`：构建、测试与探针的实际结果
+- `docs/verification.md`：构建、测试、SQLite 与探针的实际结果
 - `docs/SCREENSHOTS.md`：完整截图图集
 
 ## License
