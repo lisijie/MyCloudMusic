@@ -136,6 +136,7 @@ struct CustomTabBar: View {
                 Button {
                     if selection == tab {
                         Haptics.tap()
+                        selection = tab
                     } else {
                         Haptics.tap()
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {

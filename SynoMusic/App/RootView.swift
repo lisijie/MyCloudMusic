@@ -13,12 +13,20 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
+    @State private var moduleResetIDs: [AppModel.Tab: UUID] = [:]
+
     var body: some View {
         @Bindable var model = model
 
-        ModuleContainer(selection: $model.selectedTab)
+        ModuleContainer(selection: $model.selectedTab, resetIDs: moduleResetIDs)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomChrome(selection: $model.selectedTab)
+            BottomChrome(selection: Binding(
+                get: { model.selectedTab },
+                set: { tab in
+                    moduleResetIDs[tab] = UUID()
+                    model.selectedTab = tab
+                }
+            ))
         }
         .background(AppTheme.background(scheme).ignoresSafeArea())
         .tint(AppTheme.accent)
@@ -61,9 +69,10 @@ struct RootView: View {
     }
 }
 
-/// Keep each module's navigation history when switching with the bottom tabs.
+/// Reset the target stack on every bottom-tab tap, including destination-based links.
 private struct ModuleContainer: View {
     @Binding var selection: AppModel.Tab
+    let resetIDs: [AppModel.Tab: UUID]
 
     var body: some View {
         ZStack {
@@ -74,6 +83,7 @@ private struct ModuleContainer: View {
                             RouteView(route: route)
                         }
                 }
+                .id(resetIDs[tab])
                 .opacity(tab == selection ? 1 : 0)
                 .allowsHitTesting(tab == selection)
                 .accessibilityHidden(tab != selection)

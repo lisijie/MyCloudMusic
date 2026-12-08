@@ -227,6 +227,41 @@ final class SynoMusicUITests: XCTestCase {
         )
     }
 
+    func testBottomTabsReturnToModuleHome() throws {
+        XCTAssertTrue(app.buttons["homeAllSongs"].waitForExistence(timeout: 20))
+        app.buttons["homeAllSongs"].tap()
+        XCTAssertTrue(app.navigationBars["全部歌曲"].waitForExistence(timeout: 10))
+
+        app.buttons["tab-playlists"].tap()
+        let albums = app.descendants(matching: .any)["allAlbumsShortcut"]
+        XCTAssertTrue(albums.waitForExistence(timeout: 10))
+        albums.tap()
+        let album = app.buttons["allAlbum-晚风电台|夜航"]
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-1"].waitForExistence(timeout: 10))
+
+        app.buttons["tab-home"].tap()
+        XCTAssertTrue(app.buttons["homeAllSongs"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["全部歌曲"].exists)
+        app.buttons["tab-playlists"].tap()
+        XCTAssertTrue(albums.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["播放全部"].exists)
+
+        albums.tap()
+        XCTAssertTrue(app.navigationBars["所有专辑"].waitForExistence(timeout: 10))
+        app.buttons["tab-playlists"].tap()
+        XCTAssertTrue(albums.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["所有专辑"].exists)
+
+        app.buttons["tab-home"].tap()
+        app.buttons["homeAllSongs"].tap()
+        XCTAssertTrue(app.navigationBars["全部歌曲"].waitForExistence(timeout: 10))
+        app.buttons["tab-home"].tap()
+        XCTAssertTrue(app.buttons["homeAllSongs"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["全部歌曲"].exists)
+    }
+
     func testHorizontalSwipesDoNotSwitchModules() throws {
         XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         for tab in ["home", "playlists", "favorites", "artists", "profile"] {
