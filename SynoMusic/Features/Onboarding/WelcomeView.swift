@@ -31,21 +31,9 @@ struct WelcomeView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 40)
 
-                ZStack {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: 0xF55A66), Color(hex: 0x8E1028)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 96, height: 96)
-                        .shadow(color: AppTheme.accent.opacity(0.45), radius: 30, y: 12)
-                    Image(systemName: "waveform")
-                        .font(.system(size: 42, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xFFF6EA))
-                }
+                AppBrandIconView(cornerRadius: 28)
+                    .frame(width: 96, height: 96)
+                    .shadow(color: AppTheme.accent.opacity(0.45), radius: 30, y: 12)
                 .scaleEffect(appeared ? 1 : 0.85)
 
                 Text("汐音")

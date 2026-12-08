@@ -640,20 +640,8 @@ struct AboutView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 14) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(hex: 0xF55A66), Color(hex: 0x8E1028)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 82, height: 82)
-                            Image(systemName: "waveform")
-                                .font(.system(size: 34, weight: .semibold))
-                                .foregroundStyle(Color(hex: 0xFFF6EA))
-                        }
+                        AppBrandIconView(cornerRadius: 24)
+                            .frame(width: 82, height: 82)
                         VStack(spacing: 4) {
                             Text("汐音")
                                 .font(.system(size: 24, weight: .bold, design: .rounded))

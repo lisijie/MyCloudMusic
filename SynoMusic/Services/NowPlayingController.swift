@@ -9,6 +9,7 @@ import UIKit
 final class NowPlayingController {
     private unowned let player: PlayerEngine
     private let artworkProvider: (Song) async -> UIImage?
+    private let fallbackArtwork: MPMediaItemArtwork
     private var artworkCache: [String: MPMediaItemArtwork] = [:]
     private var isConfigured = false
     private var artworkTask: Task<Void, Never>?
@@ -17,6 +18,8 @@ final class NowPlayingController {
     init(player: PlayerEngine, artworkProvider: @escaping (Song) async -> UIImage?) {
         self.player = player
         self.artworkProvider = artworkProvider
+        let icon = AppBrandIcon.image
+        self.fallbackArtwork = MPMediaItemArtwork(boundsSize: icon.size) { _ in icon }
     }
 
     func activate() {
@@ -44,9 +47,7 @@ final class NowPlayingController {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = index - 1
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = player.queue.count
         }
-        if let artwork = artworkCache[song.id] {
-            info[MPMediaItemPropertyArtwork] = artwork
-        }
+        info[MPMediaItemPropertyArtwork] = artworkCache[song.id] ?? fallbackArtwork
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = player.isPlaying ? .playing : .paused
 

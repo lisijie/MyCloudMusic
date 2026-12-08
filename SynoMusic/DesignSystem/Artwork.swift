@@ -2,6 +2,95 @@ import SwiftUI
 import SynoMusicCore
 import UIKit
 
+/// The one in-app representation of the app icon used by onboarding, About,
+/// lock-screen fallback artwork, and the system Now Playing presentation.
+enum AppBrandIcon {
+    static let image: UIImage = {
+        if let icon = UIImage(named: "AppIcon"),
+           max(icon.size.width, icon.size.height) >= 512 {
+            return icon
+        }
+        return renderFallback(size: CGSize(width: 1024, height: 1024))
+    }()
+
+    private static func renderFallback(size: CGSize) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { context in
+            let bounds = CGRect(origin: .zero, size: size)
+            let colors = [
+                UIColor(red: 0.91, green: 0.35, blue: 0.40, alpha: 1).cgColor,
+                UIColor(red: 0.53, green: 0.07, blue: 0.15, alpha: 1).cgColor
+            ] as CFArray
+            let gradient = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                colors: colors,
+                locations: [0, 1]
+            )!
+            context.cgContext.drawLinearGradient(
+                gradient,
+                start: .zero,
+                end: CGPoint(x: size.width, y: size.height),
+                options: []
+            )
+
+            let center = CGPoint(x: size.width * 0.55, y: size.height * 0.52)
+            context.cgContext.setStrokeColor(UIColor.white.withAlphaComponent(0.10).cgColor)
+            for factor in [0.18, 0.29, 0.40, 0.51] {
+                let radius = size.width * factor
+                context.cgContext.setLineWidth(max(1.5, size.width * 0.003))
+                context.cgContext.strokeEllipse(
+                    in: CGRect(
+                        x: center.x - radius,
+                        y: center.y - radius,
+                        width: radius * 2,
+                        height: radius * 2
+                    )
+                )
+            }
+
+            let bars: [(CGFloat, CGFloat)] = [
+                (0.286, 0.155),
+                (0.374, 0.220),
+                (0.462, 0.440),
+                (0.550, 0.320),
+                (0.638, 0.160)
+            ]
+            let barWidth = size.width * 0.058
+            let centerY = size.height * 0.505
+            context.cgContext.setFillColor(
+                UIColor(red: 1, green: 0.96, blue: 0.91, alpha: 1).cgColor
+            )
+            for (xFactor, heightFactor) in bars {
+                let height = size.height * heightFactor
+                let rect = CGRect(
+                    x: size.width * xFactor - barWidth / 2,
+                    y: centerY - height / 2,
+                    width: barWidth,
+                    height: height
+                )
+                UIBezierPath(roundedRect: rect, cornerRadius: barWidth / 2).fill()
+            }
+
+            context.cgContext.setStrokeColor(UIColor.black.withAlphaComponent(0.08).cgColor)
+            context.cgContext.setLineWidth(3)
+            context.cgContext.stroke(bounds.insetBy(dx: 1.5, dy: 1.5))
+        }
+    }
+}
+
+struct AppBrandIconView: View {
+    var cornerRadius: CGFloat = 22
+
+    var body: some View {
+        Image(uiImage: AppBrandIcon.image)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFill()
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
 struct ArtworkPalette {
     let start: UIColor
     let mid: UIColor
@@ -202,39 +291,7 @@ final class CoverImageCache {
     }
 }
 
-/// Renders a gradient cover for the lock screen when the NAS has no artwork.
+/// Lock-screen and Dynamic Island fallback used when the NAS has no artwork.
 enum ArtworkRenderer {
-    static func placeholder(seed: UInt64, title: String) -> UIImage {
-        let palette = ArtworkPalette.palette(for: seed)
-        let size = CGSize(width: 600, height: 600)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.image { context in
-            let colors = [palette.start.cgColor, palette.mid.cgColor, palette.end.cgColor] as CFArray
-            let space = CGColorSpaceCreateDeviceRGB()
-            if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.55, 1]) {
-                context.cgContext.drawLinearGradient(
-                    gradient,
-                    start: .zero,
-                    end: CGPoint(x: size.width, y: size.height),
-                    options: []
-                )
-            }
-            context.cgContext.setFillColor(UIColor.white.withAlphaComponent(0.16).cgColor)
-            context.cgContext.fillEllipse(in: CGRect(x: -140, y: -180, width: 520, height: 520))
-
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .left
-            let initial = title.trimmingCharacters(in: .whitespacesAndNewlines).first.map(String.init) ?? "♪"
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 210, weight: .bold),
-                .foregroundColor: UIColor.white.withAlphaComponent(0.9),
-                .paragraphStyle: paragraph
-            ]
-            let textSize = (initial as NSString).size(withAttributes: attributes)
-            (initial as NSString).draw(
-                at: CGPoint(x: 56, y: size.height - textSize.height - 40),
-                withAttributes: attributes
-            )
-        }
-    }
+    static var appIcon: UIImage { AppBrandIcon.image }
 }

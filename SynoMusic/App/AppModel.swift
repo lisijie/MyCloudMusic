@@ -870,7 +870,7 @@ final class AppModel {
            let image = await CoverImageCache.shared.image(for: url) {
             return image
         }
-        return ArtworkRenderer.placeholder(seed: song.visualSeed, title: song.unknownSafeTitle)
+        return ArtworkRenderer.appIcon
     }
 
     private func handleTrackChanged(_ song: Song) async {
