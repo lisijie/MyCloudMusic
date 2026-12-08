@@ -98,10 +98,18 @@ public struct AuthSession: Codable, Equatable, Sendable {
 public struct StreamSource: Sendable, Equatable {
     public var url: URL
     public var headers: [String: String]
+    /// The container actually returned by the server. This differs from the
+    /// song's source extension when Audio Station transcodes it.
+    public var suggestedFileExtension: String?
 
-    public init(url: URL, headers: [String: String] = [:]) {
+    public init(
+        url: URL,
+        headers: [String: String] = [:],
+        suggestedFileExtension: String? = nil
+    ) {
         self.url = url
         self.headers = headers
+        self.suggestedFileExtension = suggestedFileExtension
     }
 }
 

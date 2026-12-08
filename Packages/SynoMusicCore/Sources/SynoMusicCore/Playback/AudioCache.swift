@@ -90,7 +90,17 @@ public actor AudioCache {
     /// Returns a local AVPlayer source and refreshes this entry's LRU timestamp.
     public func cachedSource(for song: Song) -> StreamSource? {
         guard let entry = try? cachedEntry(for: song, touch: true) else { return nil }
-        return StreamSource(url: entry.url)
+        let extensionName = entry.url.pathExtension.lowercased()
+        if song.requiresServerTranscoding,
+           ["ape", "wma", "wv", "dsf", "dff"].contains(extensionName) {
+            try? removeAudio(named: entry.url.lastPathComponent)
+            try? removeMetadata(key: Self.cacheKey(for: song))
+            return nil
+        }
+        return StreamSource(
+            url: entry.url,
+            suggestedFileExtension: extensionName.isEmpty ? nil : extensionName
+        )
     }
 
     /// Downloads and stores a remote audio source. Local sources are ignored.
@@ -153,7 +163,9 @@ public actor AudioCache {
             try? removeAudio(named: previous.audioFileName)
         }
 
-        let extensionName = Self.audioExtension(for: song)
+        let extensionName = Self.audioExtension(
+            for: source.suggestedFileExtension ?? song.fileExtension
+        )
         let audioFileName = "\(key).\(extensionName)"
         let audioURL = directory.appendingPathComponent(audioFileName)
         let accessDate = clock()
@@ -386,8 +398,8 @@ public actor AudioCache {
             .joined()
     }
 
-    private static func audioExtension(for song: Song) -> String {
-        let value = song.fileExtension
+    private static func audioExtension(for rawValue: String) -> String {
+        let value = rawValue
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         guard !value.isEmpty,

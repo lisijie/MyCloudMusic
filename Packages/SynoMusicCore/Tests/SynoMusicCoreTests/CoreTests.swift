@@ -159,3 +159,33 @@ final class SongArtworkSourceTests: XCTestCase {
         )
     }
 }
+
+final class SongPlaybackFormatTests: XCTestCase {
+    func testUnsupportedSourceFormatsRequestServerTranscoding() {
+        let ape = Song(
+            id: "ape",
+            title: "Track",
+            artist: "Artist",
+            album: "Album",
+            fileExtension: "ape"
+        )
+        let flac = Song(
+            id: "flac",
+            title: "Track",
+            artist: "Artist",
+            album: "Album",
+            fileExtension: "flac"
+        )
+        let codecOnly = Song(
+            id: "codec",
+            title: "Track",
+            artist: "Artist",
+            album: "Album",
+            codec: "Monkey's Audio"
+        )
+
+        XCTAssertTrue(ape.requiresServerTranscoding)
+        XCTAssertFalse(flac.requiresServerTranscoding)
+        XCTAssertFalse(codecOnly.requiresServerTranscoding)
+    }
+}

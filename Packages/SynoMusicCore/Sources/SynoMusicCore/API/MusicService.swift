@@ -86,7 +86,7 @@ public actor LiveMusicService: MusicService {
     }
 
     public func streamSource(for song: Song) async throws -> StreamSource {
-        try await client.streamURL(for: song.id)
+        try await client.streamURL(for: song)
     }
 
     public func serverDescription() async -> String? {

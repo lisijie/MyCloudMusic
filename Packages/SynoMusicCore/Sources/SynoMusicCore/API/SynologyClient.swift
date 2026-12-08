@@ -224,26 +224,86 @@ public actor SynologyClient {
         guard let configuration, let authSession else {
             throw SynologyError.sessionExpired
         }
+        return try Self.streamSource(
+            for: Song(
+                id: songID,
+                title: "",
+                artist: "",
+                album: "",
+                fileExtension: "mp3"
+            ),
+            configuration: configuration,
+            authSession: authSession,
+            apiInfo: apiInfo,
+            version: resolvedVersion(AudioStationDefaults.streamVersion, for: AudioStationAPI.stream)
+        )
+    }
+
+    /// Selects direct streaming for AVFoundation-compatible files and asks
+    /// Audio Station to transcode formats such as APE to MP3. CUE-backed
+    /// tracks use their Audio Station song id, so each cue entry can be
+    /// streamed independently once the server has indexed the cue sheet.
+    public func streamURL(for song: Song) throws -> StreamSource {
+        guard let configuration, let authSession else {
+            throw SynologyError.sessionExpired
+        }
+        let transcode = song.requiresServerTranscoding
+        return try Self.streamSource(
+            for: song,
+            configuration: configuration,
+            authSession: authSession,
+            apiInfo: apiInfo,
+            version: transcode
+                ? resolvedVersion(1, for: AudioStationAPI.stream)
+                : resolvedVersion(AudioStationDefaults.streamVersion, for: AudioStationAPI.stream)
+        )
+    }
+
+    static func streamSource(
+        for song: Song,
+        configuration: ServerConfiguration,
+        authSession: AuthSession,
+        apiInfo: [String: SynologyAPIInfo],
+        version: Int
+    ) throws -> StreamSource {
         guard let baseURL = configuration.baseURL else {
             throw SynologyError.invalidConfiguration("NAS 地址无效")
         }
+        let transcode = song.requiresServerTranscoding
+        let extensionName = transcode
+            ? "mp3"
+            : Self.safeExtension(song.fileExtension.isEmpty ? song.codec : song.fileExtension)
         var parameters: [String: String] = [
             "api": AudioStationAPI.stream,
-            "method": "stream",
-            "version": String(resolvedVersion(AudioStationDefaults.streamVersion, for: AudioStationAPI.stream)),
-            "id": songID,
-            "_sid": authSession.sid
+            "method": transcode ? "transcode" : "stream",
+            "version": String(version),
+            "id": song.id,
+            "_sid": authSession.sid,
+            "_dc": String(Int(Date().timeIntervalSince1970))
         ]
+        if transcode {
+            parameters["format"] = "mp3"
+            parameters["bitrate"] = "320000"
+        }
         if let token = authSession.synoToken, !token.isEmpty {
             parameters["SynoToken"] = token
         }
         let path = apiInfo[AudioStationAPI.stream]?.path ?? AudioStationAPI.streamPath
-        let url = Self.buildURL(baseURL: baseURL, path: path, parameters: parameters)
+        let url = Self.buildURL(
+            baseURL: baseURL,
+            path: path,
+            pathComponent: "0.\(extensionName)",
+            parameters: parameters
+        )
         var headers = ["User-Agent": "SynoMusic/1.0 (iOS)"]
         if let token = authSession.synoToken, !token.isEmpty {
             headers["X-SYNO-TOKEN"] = token
         }
-        return StreamSource(url: url, headers: headers)
+        return StreamSource(
+            url: url,
+            headers: headers,
+            suggestedFileExtension: extensionName
+        )
     }
 
     public func coverURL(for songID: String, size: String? = nil) throws -> URL {
@@ -438,11 +498,19 @@ public actor SynologyClient {
 
     // MARK: - URL helpers
 
-    static func buildURL(baseURL: URL, path: String, parameters: [String: String]) -> URL {
+    static func buildURL(
+        baseURL: URL,
+        path: String,
+        pathComponent: String? = nil,
+        parameters: [String: String]
+    ) -> URL {
         var url = baseURL
         url.appendPathComponent("webapi")
         for component in path.split(separator: "/") {
             url.appendPathComponent(String(component))
+        }
+        if let pathComponent, !pathComponent.isEmpty {
+            url.appendPathComponent(pathComponent)
         }
         guard !parameters.isEmpty else { return url }
         let query = parameters
@@ -450,6 +518,18 @@ public actor SynologyClient {
             .map { "\(percentEncode($0.key))=\(percentEncode($0.value))" }
             .joined(separator: "&")
         return URL(string: url.absoluteString + "?" + query) ?? url
+    }
+
+    static func safeExtension(_ value: String) -> String {
+        let normalized = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !normalized.isEmpty, normalized.count <= 10,
+              normalized.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            return "mp3"
+        }
+        return normalized
     }
 
     static func formEncoded(_ parameters: [String: String]) -> String {

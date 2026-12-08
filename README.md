@@ -211,7 +211,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - 「我喜欢」保存在本机，不会写回 Audio Station。
 - 缓存会在歌曲开始播放且远端音频下载成功后生成；尚未提供单曲手动下载入口，离线时只能播放此前已缓存的歌曲。
 - 暂不支持带路径前缀的反向代理（例如 `https://example.com/music/`）。
-- 音频格式取决于 iOS AVFoundation；DSF、APE 等格式可能无法直接播放，FLAC / ALAC / WAV / MP3 / AAC 可正常使用。
+- FLAC / ALAC / WAV / MP3 / AAC 由 AVFoundation 直接播放；APE、DSF、WMA 等 iOS 不能直解的格式会自动请求 Audio Station 转成 320 kbps MP3 后再播放。CUE 分轨需要先由 Audio Station 成功索引，应用会按服务端返回的每首曲目 ID 独立播放。
 - 播放器中央封面来自 Audio Station 的 `getsongcover` 接口（通常优先返回内嵌封面，其次是文件夹封面）；如果 NAS 没有为歌曲提供封面，会改用根据歌曲信息生成的渐变封面。
 - 「允许自签名证书」只让登录和接口请求通过；AVPlayer 与封面加载使用系统网络栈，自签名 HTTPS 下可能拒绝播放/封面。遇到这种情况请改用局域网 HTTP、VPN 或在设备上信任群晖证书。
 - 为支持用户自定义的局域网 HTTP/HTTPS 地址，Info.plist 中开启了 ATS 任意加载。个人使用没有问题；若要上架 App Store，需要改为 HTTPS 并收紧 ATS 配置。

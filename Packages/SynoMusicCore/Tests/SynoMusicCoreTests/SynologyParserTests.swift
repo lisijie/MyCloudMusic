@@ -157,4 +157,80 @@ final class URLBuilderTests: XCTestCase {
         let encoded = SynologyClient.formEncoded(["passwd": "a+b&c=d", "account": "me"])
         XCTAssertEqual(encoded, "account=me&passwd=a%2Bb%26c%3Dd")
     }
+
+    func testBuildsAudioStreamPathInfoBeforeQuery() throws {
+        let base = try XCTUnwrap(URL(string: "https://music.example.test:5001"))
+        let url = SynologyClient.buildURL(
+            baseURL: base,
+            path: AudioStationAPI.streamPath,
+            pathComponent: "0.ape",
+            parameters: ["id": "music_1"]
+        )
+        XCTAssertTrue(
+            url.absoluteString.hasPrefix(
+                "https://music.example.test:5001/webapi/AudioStation/stream.cgi/0.ape?"
+            )
+        )
+    }
+
+    func testAPEStreamUsesServerTranscodeToMP3() throws {
+        let configuration = ServerConfiguration(
+            host: "music.example.test",
+            port: 5001,
+            useHTTPS: true,
+            account: "listener"
+        )
+        let song = Song(
+            id: "music_42",
+            title: "CUE Track",
+            artist: "Artist",
+            album: "Album",
+            fileExtension: "ape"
+        )
+        let source = try SynologyClient.streamSource(
+            for: song,
+            configuration: configuration,
+            authSession: AuthSession(
+                sid: "SID",
+                synoToken: "TOKEN",
+                account: "listener"
+            ),
+            apiInfo: [:],
+            version: 1
+        )
+        let text = source.url.absoluteString
+        XCTAssertTrue(text.contains("/AudioStation/stream.cgi/0.mp3?"))
+        XCTAssertTrue(text.contains("method=transcode"))
+        XCTAssertTrue(text.contains("format=mp3"))
+        XCTAssertTrue(text.contains("bitrate=320000"))
+        XCTAssertTrue(text.contains("id=music_42"))
+        XCTAssertEqual(source.suggestedFileExtension, "mp3")
+    }
+
+    func testFLACStreamStaysDirect() throws {
+        let configuration = ServerConfiguration(
+            host: "music.example.test",
+            port: 5001,
+            useHTTPS: true,
+            account: "listener"
+        )
+        let song = Song(
+            id: "music_43",
+            title: "Track",
+            artist: "Artist",
+            album: "Album",
+            fileExtension: "flac"
+        )
+        let source = try SynologyClient.streamSource(
+            for: song,
+            configuration: configuration,
+            authSession: AuthSession(sid: "SID", synoToken: nil, account: "listener"),
+            apiInfo: [:],
+            version: 2
+        )
+        XCTAssertTrue(source.url.absoluteString.contains("/stream.cgi/0.flac?"))
+        XCTAssertTrue(source.url.absoluteString.contains("method=stream"))
+        XCTAssertFalse(source.url.absoluteString.contains("transcode"))
+        XCTAssertEqual(source.suggestedFileExtension, "flac")
+    }
 }

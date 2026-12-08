@@ -89,6 +89,46 @@ final class AudioCacheTests: XCTestCase {
         XCTAssertEqual(snapshot.usedBytes, 0)
     }
 
+    func testCachesTranscodedSourceUsingReturnedContainer() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 100)
+        var song = makeSong(id: "ape-track")
+        song.fileExtension = "ape"
+        let source = StreamSource(
+            url: URL(string: "https://music.example.test/stream?id=ape-track")!,
+            headers: ["X-Test": "yes"],
+            suggestedFileExtension: "mp3"
+        )
+        let stored = try await cache.store(song: song, source: source)
+
+        XCTAssertEqual(stored?.url.pathExtension, "mp3")
+        let cached = await cache.cachedSource(for: song)
+        XCTAssertEqual(cached?.url.pathExtension, "mp3")
+    }
+
+    func testDiscardsLegacyRawAPECacheEntry() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 100)
+        var song = makeSong(id: "legacy-ape")
+        song.fileExtension = "ape"
+        _ = try await cache.store(
+            song: song,
+            source: StreamSource(
+                url: URL(string: "https://music.example.test/stream?id=legacy-ape")!,
+                headers: ["X-Test": "yes"]
+            )
+        )
+
+        let cached = await cache.cachedSource(for: song)
+        let snapshot = try await cache.snapshot()
+        XCTAssertNil(cached)
+        XCTAssertTrue(snapshot.entries.isEmpty)
+    }
+
     private func makeSong(id: String) -> Song {
         Song(
             id: id,

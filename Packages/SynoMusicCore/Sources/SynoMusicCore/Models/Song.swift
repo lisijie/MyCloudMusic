@@ -121,6 +121,23 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
     public var isLikelyLossless: Bool {
         bitrate >= 900 || ["flac", "alac", "wav", "aiff", "ape", "dsf"].contains(fileExtension.lowercased())
     }
+
+    /// Formats that iOS AVFoundation cannot decode reliably. Audio Station can
+    /// transcode these for streaming, while handing the raw file to AVPlayer
+    /// would fail before playback starts.
+    public var requiresServerTranscoding: Bool {
+        let values = [fileExtension, codec]
+            .map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            }
+        let unsupported: Set<String> = [
+            "ape", "wma", "asf", "wv", "dsf", "dff",
+            "rm", "rmvb", "mid", "midi", "ogg", "opus", "mka"
+        ]
+        return values.contains { unsupported.contains($0) }
+    }
 }
 
 extension Song {
