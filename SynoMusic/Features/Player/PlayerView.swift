@@ -42,11 +42,17 @@ struct PlayerView: View {
                                     onlineLookupEnabled: model.onlineLyricsEnabled,
                                     isLoading: model.lyricsLoading,
                                     currentTime: model.player.currentTime,
-                                    onSeek: { model.player.seek(to: $0) }
+                                    onSeek: { model.player.seek(to: $0) },
+                                    onDismiss: { showLyrics = false }
                                 )
                                 .transition(.opacity.combined(with: .move(edge: .trailing)))
                             } else {
                                 artworkView(song: song, size: geometry.size)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { showLyrics = true }
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityLabel("显示歌词")
+                                    .accessibilityIdentifier("vinylLyricsToggle")
                                     .transition(.opacity.combined(with: .move(edge: .leading)))
                             }
                         }
@@ -322,7 +328,6 @@ struct PlayerView: View {
             .buttonStyle(PressableButtonStyle())
             .accessibilityLabel(model.isFavorite(song) ? "取消喜欢" : "喜欢")
 
-            queueButton
         }
     }
 
@@ -513,47 +518,25 @@ struct PlayerView: View {
 
             Spacer()
 
-            Button {
-                Haptics.tap()
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    showLyrics.toggle()
-                }
-            } label: {
-                Image(systemName: "quote.bubble")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(showLyrics ? AppTheme.accent : .white.opacity(0.45))
-                    .frame(width: 48, height: 48)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(showLyrics ? "关闭歌词" : "显示歌词")
-            .accessibilityIdentifier("lyricsToggle")
+            queueButton
         }
     }
 
     private var queueButton: some View {
-            Button {
-                model.showQueue = true
-            } label: {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "list.bullet")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.75))
-                    Text("\(model.player.queue.count)")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 3.5)
-                        .padding(.vertical, 1)
-                        .background(.white.opacity(0.9))
-                        .clipShape(Capsule())
-                        .offset(x: 8, y: -6)
-                }
-                .frame(width: 42, height: 42)
-                .background(.white.opacity(0.10))
-                .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("播放队列")
-            .accessibilityIdentifier("queueButton")
+        Button {
+            Haptics.tap()
+            model.showQueue = true
+        } label: {
+            Image(systemName: "list.bullet")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.white.opacity(0.45))
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("播放队列")
+        .accessibilityValue("\(model.player.queue.count) 首歌曲")
+        .accessibilityIdentifier("queueButton")
     }
 
     private func errorBanner(_ message: String) -> some View {
@@ -626,6 +609,7 @@ struct LyricsPane: View {
     let isLoading: Bool
     let currentTime: TimeInterval
     var onSeek: (TimeInterval) -> Void
+    var onDismiss: () -> Void
 
     private var currentIndex: Int? {
         lyrics?.index(at: currentTime)
@@ -649,13 +633,14 @@ struct LyricsPane: View {
                         .foregroundStyle(.white.opacity(0.62))
                         .lineSpacing(10)
                         .multilineTextAlignment(.center)
+                        .onTapGesture { }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 60)
                         .padding(.horizontal, 6)
                 }
             } else {
                 VStack(spacing: 10) {
-                    Image(systemName: "quote.bubble")
+                    Image(systemName: "text.alignleft")
                         .font(.system(size: 32, weight: .light))
                         .foregroundStyle(.white.opacity(0.25))
                     Text("暂无歌词")
@@ -668,6 +653,9 @@ struct LyricsPane: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { onDismiss() }
+        .accessibilityIdentifier("lyricsPane")
         .overlay(alignment: .topTrailing) {
             if source == .lrclib, !isLoading {
                 HStack(spacing: 4) {
@@ -703,11 +691,18 @@ struct LyricsPane: View {
                             .font(.system(size: isCurrent ? 17 : 14, weight: isCurrent ? .semibold : .regular))
                             .foregroundStyle(.white.opacity(isCurrent ? 0.95 : 0.34))
                             .multilineTextAlignment(.center)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    onDismiss()
+                                } else {
+                                    onSeek(line.time)
+                                }
+                            }
                             .frame(maxWidth: .infinity)
                             .scaleEffect(isCurrent ? 1.02 : 1)
                             .animation(.easeInOut(duration: 0.25), value: isCurrent)
                             .id(line.id)
-                            .onTapGesture { onSeek(line.time) }
                     }
                 }
                 .padding(.vertical, 120)

@@ -66,15 +66,17 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 25), "Demo audio should start playing")
         snap("05-player")
 
-        app.descendants(matching: .any)["lyricsToggle"].firstMatch.tap()
+        app.descendants(matching: .any)["vinylLyricsToggle"].firstMatch.tap()
         sleep(1)
         XCTAssertTrue(app.staticTexts["Headlights carve the empty road"].waitForExistence(timeout: 8), "Lyrics should load from the service")
         snap("06-lyrics")
 
         app.descendants(matching: .any)["queueButton"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["播放队列"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["当前播放"].waitForExistence(timeout: 10))
         snap("07-queue")
-        app.buttons["完成"].tap()
+        let queueHeader = app.staticTexts["当前播放"]
+        queueHeader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
 
         app.descendants(matching: .any)["playerClose"].firstMatch.tap()
         XCTAssertTrue(app.buttons["tab-favorites"].waitForExistence(timeout: 10))
@@ -219,7 +221,9 @@ final class SynoMusicUITests: XCTestCase {
         let addButton = app.buttons["addPlaylistSong-demo-7"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 10))
         addButton.tap()
-        app.buttons["完成"].tap()
+        let queueHeader = app.staticTexts["当前播放"]
+        queueHeader.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
 
         XCTAssertTrue(
             app.descendants(matching: .any)["songRow-demo-7"].waitForExistence(timeout: 10),

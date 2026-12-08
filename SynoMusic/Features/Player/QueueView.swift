@@ -4,221 +4,203 @@ import SynoMusicCore
 struct QueueView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showClearConfirmation = false
 
-    private var upcoming: [Song] { model.player.queue.upcoming }
+    private let background = Color(hex: 0x0D0D12)
+
+    private var orderedSongs: [Song] {
+        let queue = model.player.queue
+        return queue.order.compactMap { index in
+            queue.songs.indices.contains(index) ? queue.songs[index] : nil
+        }
+    }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    if let song = model.player.currentSong {
-                        currentCard(song)
-                    } else {
-                        EmptyStateView(
-                            icon: "music.note.list",
-                            title: "播放队列是空的",
-                            message: "选择一首歌曲后，队列会出现在这里。"
-                        )
-                    }
-
-                    if !upcoming.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("接下来")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(AppTheme.primaryText(scheme))
-                                Text("\(upcoming.count) 首")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(AppTheme.tertiaryText(scheme))
-                                Spacer()
-                            }
-                            .padding(.horizontal, 2)
-
-                            SongList(
-                                songs: upcoming,
-                                showAlbum: false,
-                                showMenu: false,
-                                onTap: { song in
-                                    Haptics.tap()
-                                    model.player.jump(to: song.id)
-                                },
-                                accessory: queueRemoveAccessory
-                            )
-                        }
-                    } else if model.player.currentSong != nil {
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle")
-                                .font(.system(size: 12))
-                            Text(model.player.queue.repeatMode == .off ? "队列已播放结束" : "即将从头循环")
-                                .font(.system(size: 11))
-                        }
-                        .foregroundStyle(AppTheme.tertiaryText(scheme))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 90)
-            }
-            .scrollIndicators(.hidden)
-            .background(AppTheme.background(scheme).ignoresSafeArea())
-            .navigationTitle("播放队列")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(AppTheme.accent)
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                controls
-            }
-            .alert("清空播放队列？", isPresented: $showClearConfirmation) {
-                Button("清空并停止", role: .destructive) {
-                    model.player.stopAndClear()
-                    dismiss()
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("正在播放的歌曲也会停止。")
-            }
-        }
-        .presentationDragIndicator(.visible)
-        .presentationDetents([.medium, .large])
-    }
-
-    private func currentCard(_ song: Song) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                SongArtwork(song: song, cornerRadius: 10)
-                    .frame(width: 56, height: 56)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("正在播放")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(AppTheme.accent)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(AppTheme.accent.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                        EqualizerBars(color: model.player.isPlaying ? AppTheme.accent : AppTheme.tertiaryText(scheme))
-                    }
-                    Text(song.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText(scheme))
-                        .lineLimit(1)
-                    Text(song.unknownSafeArtist)
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.secondaryText(scheme))
-                        .lineLimit(1)
-                }
-                Spacer()
-                Button {
-                    model.player.togglePlayPause()
-                } label: {
-                    Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText(scheme))
-                        .frame(width: 38, height: 38)
-                        .background(AppTheme.elevated(scheme))
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-            }
-
+        let songs = orderedSongs
+        VStack(spacing: 0) {
+            header
             GeometryReader { geometry in
-                let duration = max(model.player.duration, song.duration)
-                Capsule()
-                    .fill(AppTheme.accent)
-                    .frame(
-                        width: duration > 0 ? geometry.size.width * min(max(model.player.currentTime / duration, 0), 1) : 0,
-                        height: 2
-                    )
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        if songs.isEmpty {
+                            EmptyStateView(
+                                icon: "music.note.list",
+                                title: "播放队列是空的",
+                                message: "选择一首歌曲后，队列会出现在这里。"
+                            )
+                            .padding(.top, 48)
+                        } else {
+                            LazyVStack(spacing: 0) {
+                                ForEach(songs) { song in
+                                    queueRow(song)
+                                        .id(song.id)
+                                }
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .onAppear { scrollToCurrent(using: proxy, animated: false) }
+                    .onChange(of: geometry.size.height) { _, _ in
+                        scrollToCurrent(using: proxy, animated: false)
+                    }
+                    .onChange(of: model.player.queue.order) { _, _ in
+                        scrollToCurrent(using: proxy, animated: false)
+                    }
+                    .onChange(of: model.player.currentSong?.id) { _, _ in
+                        scrollToCurrent(using: proxy, animated: true)
+                    }
+                }
             }
-            .frame(height: 2)
-            .background(AppTheme.elevated(scheme).clipShape(Capsule()))
+            controls
         }
-        .padding(14)
-        .cardStyle(scheme, radius: 18)
+        .background(background.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .presentationBackground(background)
+        .presentationCornerRadius(24)
+        .presentationDragIndicator(.visible)
+        .presentationDetents([.fraction(0.72)])
+        .presentationContentInteraction(.scrolls)
+        .alert("清空播放队列？", isPresented: $showClearConfirmation) {
+            Button("清空并停止", role: .destructive) {
+                model.player.stopAndClear()
+                dismiss()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("正在播放的歌曲也会停止。")
+        }
     }
 
-    private func queueRemoveAccessory(_ song: Song) -> AnyView {
-        AnyView(
+    private var header: some View {
+        HStack(alignment: .center, spacing: 6) {
+            Text("当前播放")
+                .font(.system(size: 22, weight: .semibold))
+            Text("\(model.player.queue.count)")
+                .font(.system(size: 15, weight: .medium))
+                .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] + 3 }
+            Spacer()
+            Button {
+                showClearConfirmation = true
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 20, weight: .regular))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(model.player.queue.isEmpty)
+            .accessibilityLabel("清空播放队列")
+        }
+        .foregroundStyle(.white.opacity(0.92))
+        .buttonStyle(.plain)
+        .padding(.leading, 20)
+        .padding(.trailing, 10)
+        .padding(.top, 24)
+        .padding(.bottom, 6)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20)
+                .onEnded { value in
+                    if value.translation.height > 60,
+                       value.translation.height > abs(value.translation.width) {
+                        dismiss()
+                    }
+                }
+        )
+    }
+
+    private func queueRow(_ song: Song) -> some View {
+        let isCurrent = song.id == model.player.currentSong?.id
+        return HStack(spacing: 0) {
+            Button {
+                guard !isCurrent else { return }
+                Haptics.tap()
+                model.player.jump(to: song.id)
+            } label: {
+                HStack(spacing: 8) {
+                    if isCurrent {
+                        Group {
+                            if model.player.isPlaying && !reduceMotion {
+                                EqualizerBars(color: AppTheme.accent)
+                            } else {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(AppTheme.accent)
+                            }
+                        }
+                        .frame(width: 16, height: 16)
+                        .accessibilityHidden(true)
+                    }
+                    (
+                        Text(song.title)
+                            .foregroundColor(isCurrent ? AppTheme.accent : .white.opacity(0.9))
+                        + Text(" · \(song.unknownSafeArtist)")
+                            .foregroundColor(isCurrent ? AppTheme.accent : .white.opacity(0.42))
+                    )
+                    .font(.system(size: 16))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(isCurrent ? "正在播放" : "")
+            .accessibilityIdentifier("queueSong-\(song.id)")
+
             Button {
                 model.removeFromQueue(song)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(AppTheme.tertiaryText(scheme))
-                    .frame(width: 28, height: 28)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(.white.opacity(0.3))
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("从播放队列移除")
-        )
+            .accessibilityLabel("移除\(song.title)")
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 20)
+        .padding(.trailing, 6)
+        .background(isCurrent ? Color.white.opacity(0.035) : .clear)
+    }
+
+    private func scrollToCurrent(using proxy: ScrollViewProxy, animated: Bool) {
+        guard let songID = model.player.currentSong?.id else { return }
+        if animated {
+            withAnimation(.easeInOut(duration: 0.3)) {
+                proxy.scrollTo(songID, anchor: .center)
+            }
+        } else {
+            proxy.scrollTo(songID, anchor: .center)
+        }
     }
 
     private var controls: some View {
-        VStack(spacing: 0) {
-            Divider().overlay(AppTheme.separator(scheme))
-            HStack(spacing: 14) {
-                Button {
-                    Haptics.tap()
-                    model.player.toggleShuffle()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "shuffle").font(.system(size: 13, weight: .medium))
-                        Text("随机").font(.system(size: 12))
-                    }
-                    .foregroundStyle(model.player.queue.shuffleEnabled ? AppTheme.accent : AppTheme.secondaryText(scheme))
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(AppTheme.elevated(scheme))
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    Haptics.tap()
-                    model.player.cycleRepeatMode()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: model.player.queue.repeatMode == .one ? "repeat.1" : "repeat")
-                            .font(.system(size: 13, weight: .medium))
-                        Text(repeatLabel)
-                            .font(.system(size: 12))
-                    }
-                    .foregroundStyle(model.player.queue.repeatMode == .off ? AppTheme.secondaryText(scheme) : AppTheme.accent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(AppTheme.elevated(scheme))
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                Button {
-                    showClearConfirmation = true
-                } label: {
-                    Text("清空")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AppTheme.accent)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.player.queue.count == 0)
+        HStack(spacing: 10) {
+            Button {
+                Haptics.tap()
+                model.player.cycleRepeatMode()
+            } label: {
+                Label(repeatLabel, systemImage: model.player.queue.repeatMode == .one ? "repeat.1" : "repeat")
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            Button {
+                Haptics.tap()
+                model.player.toggleShuffle()
+            } label: {
+                Label(model.player.queue.shuffleEnabled ? "随机播放" : "顺序播放", systemImage: model.player.queue.shuffleEnabled ? "shuffle" : "text.line.first.and.arrowtriangle.forward")
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+            }
         }
-        .background(.bar)
+        .font(.system(size: 14, weight: .medium))
+        .foregroundStyle(.white.opacity(0.9))
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .background(background)
     }
 
     private var repeatLabel: String {
