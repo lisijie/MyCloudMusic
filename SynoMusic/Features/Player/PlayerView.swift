@@ -9,7 +9,10 @@ struct PlayerView: View {
 
     private enum Layout {
         static let contentInset: CGFloat = 28
-        static let controlInset: CGFloat = 32
+        static let navigationInset: CGFloat = 40
+        static let controlInset: CGFloat = 36
+        static let bottomBarInset: CGFloat = 40
+        static let bottomBarBottomInset: CGFloat = 20
     }
 
     @State private var showLyrics = false
@@ -23,16 +26,14 @@ struct PlayerView: View {
         @Bindable var model = model
         return GeometryReader { geometry in
             let song = model.player.currentSong
-            let navigationInset = max(36, min(44, geometry.size.width * 0.10))
-            let bottomBarInset = max(34, min(42, geometry.size.width * 0.095))
             ZStack {
                 background(for: song, size: geometry.size)
 
                 if let song {
                     VStack(spacing: 0) {
                         topBar(song)
-                            .padding(.horizontal, navigationInset)
-                            .padding(.top, 10)
+                            .padding(.horizontal, Layout.navigationInset)
+                            .padding(.top, 12)
 
                         Spacer(minLength: 10)
 
@@ -63,7 +64,7 @@ struct PlayerView: View {
                             axis: (x: 0, y: 1, z: 0),
                             perspective: 0.25
                         )
-                        .transition(trackCardTransition(width: geometry.size.width))
+                        .transition(trackCardTransition)
                         .simultaneousGesture(trackSwipeGesture)
                         .animation(.easeInOut(duration: 0.28), value: showLyrics)
 
@@ -79,12 +80,6 @@ struct PlayerView: View {
                             .padding(.horizontal, Layout.contentInset)
                             .padding(.top, showLyrics ? 8 : 0)
 
-                        if case .failed(let message) = model.player.status {
-                            errorBanner(message)
-                                .padding(.horizontal, Layout.contentInset)
-                                .padding(.top, 8)
-                        }
-
                         progressBar(song)
                             .padding(.horizontal, Layout.contentInset)
                             .padding(.top, 10)
@@ -94,10 +89,19 @@ struct PlayerView: View {
                             .padding(.top, 10)
 
                         bottomBar
-                            .padding(.horizontal, bottomBarInset)
+                            .padding(.horizontal, Layout.bottomBarInset)
                             .padding(.top, 16)
-                            .padding(.bottom, max(geometry.safeAreaInsets.bottom + 6, 18))
+                            .padding(.bottom, Layout.bottomBarBottomInset)
                     }
+                    .overlay(alignment: .top) {
+                        if case .failed(let message) = model.player.status {
+                            errorBanner(message)
+                                .padding(.horizontal, Layout.contentInset)
+                                .padding(.top, 82)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.22), value: model.player.status)
                 } else {
                     emptyState
                 }
@@ -238,7 +242,7 @@ struct PlayerView: View {
                 let horizontal = value.translation.width
                 let vertical = value.translation.height
                 guard abs(horizontal) > 16, abs(horizontal) > abs(vertical) * 1.25 else { return }
-                offset = max(-120, min(120, horizontal * 0.42))
+                offset = max(-28, min(28, horizontal * 0.18))
             }
             .onEnded { value in
                 let horizontal = value.translation.width
@@ -257,16 +261,16 @@ struct PlayerView: View {
             }
     }
 
-    private func trackCardTransition(width: CGFloat) -> AnyTransition {
-        let distance = max(140, width * 0.52)
+    private var trackCardTransition: AnyTransition {
+        let distance: CGFloat = 36
         let insertionX = trackTransitionDirection > 0 ? distance : -distance
         return .asymmetric(
             insertion: .offset(x: insertionX)
                 .combined(with: .opacity)
-                .combined(with: .scale(scale: 0.94)),
+                .combined(with: .scale(scale: 0.96)),
             removal: .offset(x: -insertionX)
                 .combined(with: .opacity)
-                .combined(with: .scale(scale: 0.94))
+                .combined(with: .scale(scale: 0.96))
         )
     }
 
