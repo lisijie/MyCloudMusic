@@ -20,7 +20,7 @@ final class AppModel {
 
         var title: String {
             switch self {
-            case .home: return "推荐"
+            case .home: return "首页"
             case .playlists: return "歌单"
             case .favorites: return "喜欢"
             case .artists: return "歌手"
@@ -30,7 +30,7 @@ final class AppModel {
 
         var icon: String {
             switch self {
-            case .home: return "sparkles"
+            case .home: return "house"
             case .playlists: return "music.note.list"
             case .favorites: return "heart"
             case .artists: return "person.wave.2"
@@ -40,7 +40,7 @@ final class AppModel {
 
         var selectedIcon: String {
             switch self {
-            case .home: return "sparkles"
+            case .home: return "house.fill"
             case .playlists: return "music.note.list"
             case .favorites: return "heart.fill"
             case .artists: return "person.wave.2.fill"
