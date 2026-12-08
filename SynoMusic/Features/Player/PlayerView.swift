@@ -11,8 +11,7 @@ struct PlayerView: View {
         static let contentInset: CGFloat = 28
         static let navigationInset: CGFloat = 40
         static let controlInset: CGFloat = 36
-        static let bottomBarInset: CGFloat = 40
-        static let bottomBarBottomInset: CGFloat = 20
+        static let controlsBottomInset: CGFloat = 20
     }
 
     @State private var showLyrics = false
@@ -27,8 +26,6 @@ struct PlayerView: View {
         return GeometryReader { geometry in
             let song = model.player.currentSong
             ZStack {
-                background(for: song, size: geometry.size)
-
                 if let song {
                     VStack(spacing: 0) {
                         topBar(song)
@@ -87,11 +84,7 @@ struct PlayerView: View {
                         controls
                             .padding(.horizontal, Layout.controlInset)
                             .padding(.top, 10)
-
-                        bottomBar
-                            .padding(.horizontal, Layout.bottomBarInset)
-                            .padding(.top, 16)
-                            .padding(.bottom, Layout.bottomBarBottomInset)
+                            .padding(.bottom, Layout.controlsBottomInset)
                     }
                     .overlay(alignment: .top) {
                         if case .failed(let message) = model.player.status {
@@ -107,6 +100,10 @@ struct PlayerView: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            // Oversized artwork must not participate in the controls' layout.
+            .background {
+                background(for: song, size: geometry.size)
+            }
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $model.showQueue) {
@@ -324,6 +321,8 @@ struct PlayerView: View {
             }
             .buttonStyle(PressableButtonStyle())
             .accessibilityLabel(model.isFavorite(song) ? "取消喜欢" : "喜欢")
+
+            queueButton
         }
     }
 
@@ -418,19 +417,45 @@ struct PlayerView: View {
 
     // MARK: - Controls
 
+    private var playbackModeLabel: String {
+        if model.player.queue.repeatMode == .one { return "单曲循环" }
+        return model.player.queue.shuffleEnabled ? "随机播放" : "顺序播放"
+    }
+
+    private var playbackModeIcon: String {
+        if model.player.queue.repeatMode == .one { return "repeat.1" }
+        return model.player.queue.shuffleEnabled ? "shuffle" : "repeat"
+    }
+
+    private func cyclePlaybackMode() {
+        if model.player.queue.repeatMode == .one {
+            if model.player.queue.shuffleEnabled { model.player.toggleShuffle() }
+            model.player.setRepeatMode(.off)
+        } else if model.player.queue.shuffleEnabled {
+            model.player.toggleShuffle()
+            model.player.setRepeatMode(.one)
+        } else {
+            model.player.setRepeatMode(.off)
+            model.player.toggleShuffle()
+        }
+    }
+
     private var controls: some View {
         HStack(spacing: 0) {
             Button {
                 Haptics.tap()
-                model.player.toggleShuffle()
+                cyclePlaybackMode()
             } label: {
-                Image(systemName: "shuffle")
+                Image(systemName: playbackModeIcon)
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(model.player.queue.shuffleEnabled ? AppTheme.accent : .white.opacity(0.45))
+                    .foregroundStyle((model.player.queue.shuffleEnabled || model.player.queue.repeatMode == .one) ? AppTheme.accent : .white.opacity(0.45))
                     .frame(width: 48, height: 48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("随机播放")
+            .accessibilityLabel("播放模式")
+            .accessibilityValue(playbackModeLabel)
+            .accessibilityHint("轻点切换顺序播放、随机播放或单曲循环")
+            .accessibilityIdentifier("playbackModeButton")
 
             Spacer()
 
@@ -490,22 +515,22 @@ struct PlayerView: View {
 
             Button {
                 Haptics.tap()
-                model.player.cycleRepeatMode()
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showLyrics.toggle()
+                }
             } label: {
-                Image(systemName: model.player.queue.repeatMode == .one ? "repeat.1" : "repeat")
+                Image(systemName: "quote.bubble")
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(model.player.queue.repeatMode == .off ? .white.opacity(0.45) : AppTheme.accent)
+                    .foregroundStyle(showLyrics ? AppTheme.accent : .white.opacity(0.45))
                     .frame(width: 48, height: 48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("循环模式")
+            .accessibilityLabel(showLyrics ? "关闭歌词" : "显示歌词")
+            .accessibilityIdentifier("lyricsToggle")
         }
     }
 
-    // MARK: - Bottom bar
-
-    private var bottomBar: some View {
-        HStack(spacing: 24) {
+    private var queueButton: some View {
             Button {
                 model.showQueue = true
             } label: {
@@ -522,70 +547,13 @@ struct PlayerView: View {
                         .clipShape(Capsule())
                         .offset(x: 8, y: -6)
                 }
-                .frame(width: 36, height: 36)
+                .frame(width: 42, height: 42)
+                .background(.white.opacity(0.10))
+                .clipShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("播放队列")
             .accessibilityIdentifier("queueButton")
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    showLyrics.toggle()
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "quote.bubble")
-                        .font(.system(size: 15, weight: .medium))
-                    Text(showLyrics ? "封面" : "歌词")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .foregroundStyle(showLyrics ? AppTheme.accent : .white.opacity(0.65))
-                .frame(height: 36)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("lyricsToggle")
-
-            AirPlayRouteButton()
-                .frame(width: 30, height: 30)
-                .opacity(0.75)
-
-            Spacer()
-
-            if model.sleepTimerEnd != nil {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(sleepLabel)
-                        .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.55))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(.white.opacity(0.08))
-                        .clipShape(Capsule())
-                }
-            }
-
-            Menu {
-                Button {
-                    Task { await model.toggleFavoriteForCurrent() }
-                } label: {
-                    Label(model.player.currentSong.map { model.isFavorite($0) } == true ? "取消喜欢" : "添加到我喜欢", systemImage: "heart")
-                }
-                Button {
-                    if let song = model.player.currentSong {
-                        model.playNext(song)
-                    }
-                } label: {
-                    Label("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward")
-                }
-                Divider()
-                Button("关闭播放器") { dismiss() }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: 30, height: 36)
-            }
-        }
-        .frame(height: 38)
     }
 
     private func errorBanner(_ message: String) -> some View {
@@ -636,12 +604,6 @@ struct PlayerView: View {
         if model.connection.isDemo { return "本地演示音频" }
         if case .connected = model.connection { return "来自群晖 NAS · 原始码流" }
         return "离线播放"
-    }
-
-    private var sleepLabel: String {
-        guard let end = model.sleepTimerEnd else { return "" }
-        let remaining = max(0, Int(end.timeIntervalSinceNow))
-        return String(format: "⏱ %d:%02d", remaining / 60, remaining % 60)
     }
 
     private func loadArtwork() async {

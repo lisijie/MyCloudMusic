@@ -6,20 +6,18 @@ struct ArtistsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var query = ""
 
-    private var filteredSections: [(key: String, artists: [Artist])] {
-        guard !query.isEmpty else { return model.artistSections }
-        let needle = query.lowercased()
-        let matches = model.artists.filter { $0.name.lowercased().contains(needle) }
-        return matches.isEmpty ? [] : [("#", matches.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })]
+    private var filteredArtists: [Artist] {
+        let artists = model.artistSections.flatMap(\.artists)
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return artists }
+        return artists.filter { $0.name.localizedStandardContains(needle) }
     }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16, pinnedViews: []) {
                 header
-                if model.artists.count > 6 {
-                    InlineSearchField(text: $query, placeholder: "搜索歌手")
-                }
+                InlineSearchField(text: $query, placeholder: "搜索歌手")
 
                 if !query.isEmpty {
                     resultCount
@@ -30,7 +28,7 @@ struct ArtistsView: View {
                         icon: "person.wave.2",
                         title: "还没有歌手",
                         message: model.connection.isConnected
-                            ? "同步音乐后，这里会按首字母展示所有歌手。"
+                            ? "同步音乐后，这里会展示所有歌手。"
                             : "连接群晖 NAS 后，你的歌手会出现在这里。",
                         actionTitle: model.connection.isConnected ? "重新同步" : "连接 NAS",
                         action: {
@@ -43,26 +41,16 @@ struct ArtistsView: View {
                     )
                     .padding(.top, 26)
                 } else {
-                    ForEach(filteredSections, id: \.key) { section in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(section.key)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(AppTheme.secondaryText(scheme))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 6)
-                            ForEach(section.artists) { artist in
-                                NavigationLink(value: Route.artist(artist)) {
-                                    artistRow(artist)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("artistRow-\(artist.id)")
-                                if artist.id != section.artists.last?.id {
-                                    Divider().overlay(AppTheme.separator(scheme)).padding(.leading, 66)
-                                }
-                            }
+                    LazyVGrid(
+                        columns: [GridItem(.flexible()), GridItem(.flexible())],
+                        alignment: .leading,
+                        spacing: 24
+                    ) {
+                        ForEach(filteredArtists) { artist in
+                            artistCard(artist)
                         }
-                        .padding(.bottom, 6)
                     }
+                    .padding(.top, 6)
                 }
             }
             .padding(.horizontal, 18)
@@ -77,12 +65,12 @@ struct ArtistsView: View {
 
     private var header: some View {
         HStack(alignment: .top) {
-            PageTitle(title: "歌手", subtitle: "\(model.artists.count) 位歌手")
+            PageTitle(title: "歌手", subtitle: "\(model.artists.count) 位歌手 · 按曲库自动归档")
             Spacer()
             Button {
                 model.showSearch = true
             } label: {
-                Image(systemName: "magnifyingglass")
+                Image(systemName: "person.2.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
                     .frame(width: 36, height: 36)
@@ -90,37 +78,61 @@ struct ArtistsView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("搜索歌手")
             .accessibilityIdentifier("artistsSearch")
         }
         .padding(.top, 4)
     }
 
     private var resultCount: some View {
-        Text(filteredSections.first?.artists.count ?? 0 == 0 ? "没有找到相关歌手" : "找到 \(filteredSections.first?.artists.count ?? 0) 位歌手")
+        Text(filteredArtists.isEmpty ? "没有找到相关歌手" : "找到 \(filteredArtists.count) 位歌手")
             .font(.system(size: 11))
             .foregroundStyle(AppTheme.tertiaryText(scheme))
             .padding(.leading, 4)
     }
 
-    private func artistRow(_ artist: Artist) -> some View {
-        HStack(spacing: 12) {
-            ArtistAvatar(artist: artist, size: 48)
-            VStack(alignment: .leading, spacing: 3) {
+    private func artistCard(_ artist: Artist) -> some View {
+        NavigationLink(value: Route.artist(artist)) {
+            VStack(alignment: .leading, spacing: 8) {
+                GeometryReader { geometry in
+                    ArtistAvatar(artist: artist, size: geometry.size.width)
+                }
+                .aspectRatio(1, contentMode: .fit)
+
                 Text(artist.displayName)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
                     .lineLimit(1)
-                Text("\(artist.songCount) 首歌曲 · \(artist.albumCount) 张专辑")
+                Text("\(artist.songCount) 首歌曲")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.secondaryText(scheme))
                     .lineLimit(1)
             }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AppTheme.tertiaryText(scheme))
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("artistRow-\(artist.id)")
+        .overlay(alignment: .top) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay(alignment: .bottomTrailing) {
+                    Button {
+                        model.playArtist(artist)
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 32, height: 32)
+                            .background(AppTheme.accent)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    .accessibilityLabel("播放\(artist.displayName)的歌曲")
+                    .accessibilityIdentifier("artistPlay-\(artist.id)")
+                    .padding(6)
+                }
+                .allowsHitTesting(true)
+        }
+        .padding(.trailing, 16)
     }
 }

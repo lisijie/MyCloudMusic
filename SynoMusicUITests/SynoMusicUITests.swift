@@ -227,6 +227,124 @@ final class SynoMusicUITests: XCTestCase {
         )
     }
 
+    func testModuleSwipeNavigationAndBoundaries() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        swipeModule(left: false)
+        XCTAssertTrue(app.buttons["tab-home"].isSelected)
+
+        for tab in ["playlists", "favorites", "artists", "profile"] {
+            swipeModule(left: true)
+            XCTAssertTrue(app.buttons["tab-\(tab)"].isSelected)
+        }
+        swipeModule(left: true)
+        XCTAssertTrue(app.buttons["tab-profile"].isSelected)
+
+        for tab in ["artists", "favorites", "playlists", "home"] {
+            swipeModule(left: false)
+            XCTAssertTrue(app.buttons["tab-\(tab)"].isSelected)
+        }
+    }
+
+    func testShortSwipeOverScrollableContentSwitchesModule() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["tab-favorites"].tap()
+        XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
+
+        // A deliberate short drag over the scroll view should work without a long, fast fling.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55))
+        let end = start.withOffset(CGVector(dx: -72, dy: 8))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["tab-artists"].isSelected)
+
+        let reverseStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.55))
+        let reverseEnd = reverseStart.withOffset(CGVector(dx: 72, dy: -8))
+        reverseStart.press(forDuration: 0.05, thenDragTo: reverseEnd, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["tab-favorites"].isSelected)
+    }
+
+    func testSwipeReleaseCommitsAfterSpringBack() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["tab-favorites"].tap()
+        XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
+
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.55))
+        // Below threshold: return to the same card, then allow the next gesture to commit.
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -15, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(app.buttons["tab-favorites"].isSelected)
+
+        for _ in 0..<3 {
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -90, dy: 0)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+            let artistsSelected = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "isSelected == true"), object: app.buttons["tab-artists"])
+            XCTAssertEqual(XCTWaiter.wait(for: [artistsSelected], timeout: 3), .completed)
+
+            let reverse = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.55))
+            reverse.press(forDuration: 0.05, thenDragTo: reverse.withOffset(CGVector(dx: 90, dy: 0)),
+                          withVelocity: .slow, thenHoldForDuration: 0.2)
+            let favoritesSelected = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "isSelected == true"), object: app.buttons["tab-favorites"])
+            XCTAssertEqual(XCTWaiter.wait(for: [favoritesSelected], timeout: 3), .completed)
+        }
+    }
+
+    func testSwipeStartingOnButtonDoesNotActivateIt() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        let search = app.buttons["homeSearch"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+
+        // Stay within the wide search button on release, even when the card moves.
+        let start = search.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -90, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["tab-playlists"].isSelected)
+        XCTAssertFalse(app.textFields["searchField"].exists)
+
+        app.buttons["tab-home"].tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: search)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 3), .completed)
+
+        // A drag that springs back must suppress its release too.
+        let shortStart = search.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+        shortStart.press(forDuration: 0.05, thenDragTo: shortStart.withOffset(CGVector(dx: -25, dy: 0)),
+                         withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(app.buttons["tab-home"].isSelected)
+        XCTAssertFalse(app.textFields["searchField"].exists)
+
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: search)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 3), .completed)
+        search.tap()
+        XCTAssertTrue(app.textFields["searchField"].waitForExistence(timeout: 5))
+    }
+
+    func testVerticalScrollDoesNotSwitchModule() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = start.withOffset(CGVector(dx: -45, dy: -220))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(app.buttons["tab-home"].isSelected)
+    }
+
+    func testDetailSwipeDoesNotSwitchModule() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["tab-playlists"].tap()
+        let playlist = app.descendants(matching: .any)["gridPlaylist-demo-playlist-1"]
+        XCTAssertTrue(playlist.waitForExistence(timeout: 10))
+        playlist.tap()
+        XCTAssertTrue(app.staticTexts["深夜驾驶"].waitForExistence(timeout: 10))
+        swipeModule(left: true)
+        XCTAssertTrue(app.buttons["tab-playlists"].isSelected)
+        XCTAssertTrue(app.staticTexts["深夜驾驶"].exists)
+    }
+
+    private func swipeModule(left: Bool) {
+        // Use the header region, away from horizontal recommendation carousels and bottom controls.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.85 : 0.15, dy: 0.18))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.15 : 0.85, dy: 0.18))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
     private func snap(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

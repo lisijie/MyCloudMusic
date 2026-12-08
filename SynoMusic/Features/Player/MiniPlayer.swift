@@ -201,7 +201,7 @@ struct BottomChrome: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.bottom, -4)
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: model.player.currentSong?.id)
     }
 }
