@@ -163,14 +163,13 @@ struct SearchView: View {
                 if !results.songs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         resultHeader("单曲", count: results.songs.count)
-                        VStack(spacing: 0) {
-                            ForEach(Array(results.songs.prefix(40))) { song in
-                                SongRow(song: song, context: results.songs, showAlbum: true, showDuration: false)
-                                if song.id != results.songs.prefix(40).last?.id {
-                                    Divider().overlay(AppTheme.separator(scheme))
-                                }
-                            }
-                        }
+                        SongList(
+                            songs: Array(results.songs.prefix(40)),
+                            context: results.songs,
+                            showsIndex: false,
+                            showAlbum: true,
+                            showDuration: false
+                        )
                         if results.songs.count > 40 {
                             Text("仅显示前 40 首，输入更精确的关键词试试")
                                 .font(.system(size: 11))

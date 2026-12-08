@@ -70,20 +70,11 @@ struct ArtistDetailView: View {
     private var topSongs: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "热门歌曲")
-            LazyVStack(spacing: 0) {
-                let top = Array(songs.prefix(10))
-                ForEach(Array(top.enumerated()), id: \.element.id) { index, song in
-                    SongRow(
-                        song: song,
-                        context: songs,
-                        index: index + 1,
-                        showAlbum: true
-                    )
-                    if song.id != top.last?.id {
-                        Divider().overlay(AppTheme.separator(scheme))
-                    }
-                }
-            }
+            SongList(
+                songs: Array(songs.prefix(10)),
+                context: songs,
+                showAlbum: true
+            )
         }
     }
 
@@ -142,14 +133,7 @@ struct ArtistSongsView: View {
                     Spacer()
                 }
 
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                        SongRow(song: song, context: songs, index: index + 1, showAlbum: true)
-                        if song.id != songs.last?.id {
-                            Divider().overlay(AppTheme.separator(scheme))
-                        }
-                    }
-                }
+                SongList(songs: songs, showAlbum: true)
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 28)

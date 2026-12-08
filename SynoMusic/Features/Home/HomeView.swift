@@ -4,6 +4,7 @@ import SynoMusicCore
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @State private var showAllAlbums = false
 
     var body: some View {
         ScrollView {
@@ -42,6 +43,9 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .background(AppTheme.background(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showAllAlbums) {
+            AllAlbumsView()
+        }
         .refreshable {
             await model.refresh()
         }
@@ -220,9 +224,25 @@ struct HomeView: View {
             quickAction(icon: "heart.fill", title: "我喜欢的", color: AppTheme.accent) {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .favorites }
             }
-            quickAction(icon: "clock.arrow.circlepath", title: "最近播放", color: Color(hex: 0x2F9C95)) {
-                model.playAll(model.recentSongs)
+            NavigationLink {
+                SmartSongCollectionView(
+                    title: "最近播放",
+                    subtitle: "最近听过的歌曲",
+                    icon: "clock.fill",
+                    colors: [Color(hex: 0x2F9C95), Color(hex: 0x4FB7AA)],
+                    songs: model.recentSongs,
+                    emptyTitle: "还没有播放记录",
+                    emptyMessage: "播放一首歌曲后，最近听过的音乐会自动出现在这里。"
+                )
+            } label: {
+                quickActionLabel(
+                    icon: "clock.arrow.circlepath",
+                    title: "最近播放",
+                    color: Color(hex: 0x2F9C95)
+                )
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("homeRecentSongs")
             NavigationLink(value: Route.allSongs) {
                 quickActionLabel(icon: "music.note", title: "全部歌曲", color: Color(hex: 0xD18B2E))
             }
@@ -280,19 +300,13 @@ struct HomeView: View {
                 SectionHeader(title: "最近播放", actionTitle: "播放全部") {
                     model.playAll(model.recentSongs)
                 }
-                VStack(spacing: 0) {
-                    ForEach(Array(model.recentSongs.prefix(4))) { song in
-                        SongRow(
-                            song: song,
-                            context: model.recentSongs,
-                            showAlbum: true,
-                            showDuration: false
-                        )
-                        if song.id != model.recentSongs.prefix(4).last?.id {
-                            Divider().overlay(AppTheme.separator(scheme))
-                        }
-                    }
-                }
+                SongList(
+                    songs: Array(model.recentSongs.prefix(4)),
+                    context: model.recentSongs,
+                    showsIndex: false,
+                    showAlbum: true,
+                    showDuration: false
+                )
             }
         }
     }
@@ -300,7 +314,13 @@ struct HomeView: View {
     private var albumSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !model.albums.isEmpty {
-                SectionHeader(title: "专辑推荐", subtitle: "从整张专辑开始听")
+                SectionHeader(
+                    title: "专辑推荐",
+                    subtitle: "从整张专辑开始听",
+                    actionTitle: "全部",
+                    action: { showAllAlbums = true },
+                    actionAccessibilityIdentifier: "homeAllAlbums"
+                )
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(Array(model.albums.prefix(10))) { album in

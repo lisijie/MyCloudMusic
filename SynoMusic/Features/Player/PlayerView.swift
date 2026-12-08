@@ -9,28 +9,30 @@ struct PlayerView: View {
 
     private enum Layout {
         static let contentInset: CGFloat = 28
-        static let navigationInset: CGFloat = 30
         static let controlInset: CGFloat = 32
-        static let bottomBarInset: CGFloat = 30
     }
 
     @State private var showLyrics = false
     @State private var artwork: UIImage?
     @State private var isScrubbing = false
     @State private var scrubFraction: Double = 0
+    @State private var trackTransitionDirection: CGFloat = 1
+    @GestureState private var cardDragOffset: CGFloat = 0
 
     var body: some View {
         @Bindable var model = model
         return GeometryReader { geometry in
             let song = model.player.currentSong
+            let navigationInset = max(36, min(44, geometry.size.width * 0.10))
+            let bottomBarInset = max(34, min(42, geometry.size.width * 0.095))
             ZStack {
                 background(for: song, size: geometry.size)
 
                 if let song {
                     VStack(spacing: 0) {
                         topBar(song)
-                            .padding(.horizontal, Layout.navigationInset)
-                            .padding(.top, 6)
+                            .padding(.horizontal, navigationInset)
+                            .padding(.top, 10)
 
                         Spacer(minLength: 10)
 
@@ -50,8 +52,19 @@ struct PlayerView: View {
                                     .transition(.opacity.combined(with: .move(edge: .leading)))
                             }
                         }
+                        .id(song.id)
                         .frame(maxWidth: .infinity)
                         .frame(height: max(0, min(geometry.size.width - 64, 340)))
+                        .contentShape(Rectangle())
+                        .offset(x: cardDragOffset)
+                        .scaleEffect(1 - min(abs(cardDragOffset) / max(geometry.size.width, 1) * 0.10, 0.05))
+                        .rotation3DEffect(
+                            .degrees(Double(cardDragOffset / max(geometry.size.width, 1)) * 4),
+                            axis: (x: 0, y: 1, z: 0),
+                            perspective: 0.25
+                        )
+                        .transition(trackCardTransition(width: geometry.size.width))
+                        .simultaneousGesture(trackSwipeGesture)
                         .animation(.easeInOut(duration: 0.28), value: showLyrics)
 
                         Spacer(minLength: 8)
@@ -81,9 +94,9 @@ struct PlayerView: View {
                             .padding(.top, 10)
 
                         bottomBar
-                            .padding(.horizontal, Layout.bottomBarInset)
-                            .padding(.top, 14)
-                            .padding(.bottom, max(geometry.safeAreaInsets.bottom - 8, 12))
+                            .padding(.horizontal, bottomBarInset)
+                            .padding(.top, 16)
+                            .padding(.bottom, max(geometry.safeAreaInsets.bottom + 6, 18))
                     }
                 } else {
                     emptyState
@@ -125,11 +138,9 @@ struct PlayerView: View {
                 Image(uiImage: artwork)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: size.width, height: size.height * 0.72)
+                    .frame(width: size.width * 1.08, height: size.height * 1.08)
                     .blur(radius: 70)
-                    .opacity(0.30)
-                    .clipped()
-                    .offset(y: -size.height * 0.16)
+                    .opacity(0.36)
             }
 
             Circle()
@@ -221,11 +232,48 @@ struct PlayerView: View {
 
     // MARK: - Artwork
 
+    private var trackSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .updating($cardDragOffset) { value, offset, _ in
+                let horizontal = value.translation.width
+                let vertical = value.translation.height
+                guard abs(horizontal) > 16, abs(horizontal) > abs(vertical) * 1.25 else { return }
+                offset = max(-120, min(120, horizontal * 0.42))
+            }
+            .onEnded { value in
+                let horizontal = value.translation.width
+                let vertical = value.translation.height
+                guard abs(horizontal) >= 52, abs(horizontal) > abs(vertical) * 1.25 else { return }
+                Haptics.tap()
+                let movesForward = horizontal < 0
+                trackTransitionDirection = movesForward ? 1 : -1
+                withAnimation(.spring(response: 0.44, dampingFraction: 0.86)) {
+                    if movesForward {
+                        model.player.next()
+                    } else {
+                        model.player.skipToPrevious()
+                    }
+                }
+            }
+    }
+
+    private func trackCardTransition(width: CGFloat) -> AnyTransition {
+        let distance = max(140, width * 0.52)
+        let insertionX = trackTransitionDirection > 0 ? distance : -distance
+        return .asymmetric(
+            insertion: .offset(x: insertionX)
+                .combined(with: .opacity)
+                .combined(with: .scale(scale: 0.94)),
+            removal: .offset(x: -insertionX)
+                .combined(with: .opacity)
+                .combined(with: .scale(scale: 0.94))
+        )
+    }
+
     private func artworkView(song: Song, size: CGSize) -> some View {
         let diameter = max(170, min(size.width - 88, 312))
         return VinylRecordView(
             song: song,
-            artwork: artwork,
             diameter: diameter,
             isPlaying: model.player.isPlaying
         )

@@ -91,19 +91,7 @@ struct AlbumDetailView: View {
     }
 
     private var songList: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                SongRow(
-                    song: song,
-                    context: songs,
-                    index: index + 1,
-                    showAlbum: false
-                )
-                if song.id != songs.last?.id {
-                    Divider().overlay(AppTheme.separator(scheme))
-                }
-            }
-        }
+        SongList(songs: songs, showAlbum: false)
     }
 
     private var albumInfo: String {

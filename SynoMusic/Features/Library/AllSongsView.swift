@@ -107,19 +107,10 @@ struct AllSongsView: View {
                     )
                     .padding(.top, 24)
                 } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                            SongRow(
-                                song: song,
-                                context: songs,
-                                index: index + 1,
-                                showAlbum: true
-                            )
-                            if song.id != songs.last?.id {
-                                Divider().overlay(AppTheme.separator(scheme))
-                            }
-                        }
-                    }
+                    SongList(
+                        songs: songs,
+                        showAlbum: true
+                    )
                 }
             }
             .padding(.horizontal, 18)

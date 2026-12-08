@@ -247,25 +247,51 @@ public actor SynologyClient {
     }
 
     public func coverURL(for songID: String, size: String? = nil) throws -> URL {
+        var parameters = ["id": songID]
+        if let size { parameters["size"] = size }
+        return try coverURL(method: "getsongcover", parameters: parameters)
+    }
+
+    public func albumCoverURL(for albumName: String, artist albumArtist: String) throws -> URL {
+        try coverURL(
+            method: "getcover",
+            parameters: [
+                "view": "default",
+                "album_name": albumName,
+                "album_artist_name": albumArtist
+            ]
+        )
+    }
+
+    public func artistCoverURL(for artistName: String) throws -> URL {
+        try coverURL(
+            method: "getcover",
+            parameters: [
+                "view": "default",
+                "artist_name": artistName
+            ]
+        )
+    }
+
+    private func coverURL(method: String, parameters: [String: String]) throws -> URL {
         guard let configuration, let authSession else {
             throw SynologyError.sessionExpired
         }
         guard let baseURL = configuration.baseURL else {
             throw SynologyError.invalidConfiguration("NAS 地址无效")
         }
-        var parameters: [String: String] = [
+        var query: [String: String] = [
             "api": AudioStationAPI.cover,
-            "method": "getsongcover",
+            "method": method,
             "version": String(resolvedVersion(AudioStationDefaults.coverVersion, for: AudioStationAPI.cover)),
-            "id": songID,
             "_sid": authSession.sid
         ]
-        if let size { parameters["size"] = size }
+        query.merge(parameters) { _, new in new }
         if let token = authSession.synoToken, !token.isEmpty {
-            parameters["SynoToken"] = token
+            query["SynoToken"] = token
         }
         let path = apiInfo[AudioStationAPI.cover]?.path ?? AudioStationAPI.coverPath
-        return Self.buildURL(baseURL: baseURL, path: path, parameters: parameters)
+        return Self.buildURL(baseURL: baseURL, path: path, parameters: query)
     }
 
     /// Used for connection diagnostics from the settings screen.

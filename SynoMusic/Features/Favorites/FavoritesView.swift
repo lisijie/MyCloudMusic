@@ -110,19 +110,7 @@ struct FavoritesView: View {
     }
 
     private var songList: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(filtered.enumerated()), id: \.element.id) { index, song in
-                SongRow(
-                    song: song,
-                    context: filtered,
-                    index: index + 1,
-                    showAlbum: true
-                )
-                if song.id != filtered.last?.id {
-                    Divider().overlay(AppTheme.separator(scheme))
-                }
-            }
-        }
-        .padding(.vertical, 2)
+        SongList(songs: filtered, showAlbum: true)
+            .padding(.vertical, 2)
     }
 }

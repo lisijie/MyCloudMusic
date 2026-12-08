@@ -1,11 +1,10 @@
 import SwiftUI
 import SynoMusicCore
 
-/// A slowly rotating vinyl record with the album artwork in its centre label.
+/// A slowly rotating vinyl record using the same artwork as song-list rows.
 /// Rotation is driven by TimelineView and freezes when playback is paused.
 struct VinylRecordView: View {
     let song: Song
-    let artwork: UIImage?
     let diameter: CGFloat
     let isPlaying: Bool
 
@@ -128,25 +127,11 @@ struct VinylRecordView: View {
 
     private var centerLabel: some View {
         let labelSize = diameter * 0.47
-        let palette = ArtworkPalette.palette(for: song.visualSeed)
         return ZStack {
-            if let artwork {
-                Image(uiImage: artwork)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                LinearGradient(
-                    colors: [Color(uiColor: palette.start), Color(uiColor: palette.mid), Color(uiColor: palette.end)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                Color.white.opacity(0.06)
-                    .blendMode(.overlay)
-                Text(monogram)
-                    .font(.system(size: labelSize * 0.32, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
-            }
+            SongLeadingArtwork(
+                song: song,
+                cornerRadius: labelSize / 2
+            )
 
             Circle()
                 .strokeBorder(Color.black.opacity(0.35), lineWidth: diameter * 0.012)
@@ -166,11 +151,5 @@ struct VinylRecordView: View {
             .fill(Color(hex: 0x070708))
             .frame(width: diameter * 0.026, height: diameter * 0.026)
             .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.6))
-    }
-
-    private var monogram: String {
-        let trimmed = song.unknownSafeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.first else { return "♪" }
-        return String(first).uppercased()
     }
 }

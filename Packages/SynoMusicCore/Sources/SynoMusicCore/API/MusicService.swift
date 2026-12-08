@@ -9,6 +9,9 @@ public protocol MusicService: Sendable {
     func fetchPlaylistSongs(id: String) async throws -> [Song]
     func fetchLyrics(for song: Song) async throws -> Lyrics?
     func coverURL(for song: Song) async -> URL?
+    /// Artwork URLs in display-priority order.
+    func artworkURLs(for song: Song) async -> [URL]
+    func artistCoverURL(for artist: Artist) async -> URL?
     func streamSource(for song: Song) async throws -> StreamSource
     /// A short server description shown in settings, e.g. "DS920+ · DSM 7.2".
     func serverDescription() async -> String?
@@ -16,6 +19,13 @@ public protocol MusicService: Sendable {
 
 public extension MusicService {
     func serverDescription() async -> String? { nil }
+
+    func artworkURLs(for song: Song) async -> [URL] {
+        guard let url = await coverURL(for: song) else { return [] }
+        return [url]
+    }
+
+    func artistCoverURL(for artist: Artist) async -> URL? { nil }
 }
 
 public actor LiveMusicService: MusicService {
@@ -50,6 +60,29 @@ public actor LiveMusicService: MusicService {
 
     public func coverURL(for song: Song) async -> URL? {
         try? await client.coverURL(for: song.coverID ?? song.id)
+    }
+
+    public func artworkURLs(for song: Song) async -> [URL] {
+        var urls: [URL] = []
+        for source in song.artworkSources {
+            let url: URL?
+            switch source {
+            case .song(let id):
+                url = try? await client.coverURL(for: id)
+            case .album(let name, let artist):
+                url = try? await client.albumCoverURL(for: name, artist: artist)
+            case .artist(let name):
+                url = try? await client.artistCoverURL(for: name)
+            }
+            if let url, !urls.contains(url) {
+                urls.append(url)
+            }
+        }
+        return urls
+    }
+
+    public func artistCoverURL(for artist: Artist) async -> URL? {
+        try? await client.artistCoverURL(for: artist.name)
     }
 
     public func streamSource(for song: Song) async throws -> StreamSource {

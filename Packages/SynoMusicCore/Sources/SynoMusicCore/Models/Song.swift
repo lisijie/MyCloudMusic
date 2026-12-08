@@ -1,5 +1,16 @@
 import Foundation
 
+/// Ordered artwork sources for a song row.
+///
+/// Audio Station exposes embedded song art separately from album and artist
+/// images, so callers can preserve the intended fallback order instead of
+/// treating every cover URL as equivalent.
+public enum SongArtworkSource: Equatable, Sendable {
+    case song(id: String)
+    case album(name: String, artist: String)
+    case artist(name: String)
+}
+
 /// A track that lives in the Synology Audio Station library (or in Demo mode).
 public struct Song: Identifiable, Codable, Hashable, Sendable {
     public var id: String
@@ -113,6 +124,36 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
 }
 
 extension Song {
+    /// Artwork lookup order used by the "All Songs" list:
+    /// embedded song art, album cover, then the artist's photo.
+    public var artworkSources: [SongArtworkSource] {
+        var sources: [SongArtworkSource] = []
+
+        let songIDs = [id, coverID ?? ""]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        for songID in songIDs where !sources.contains(.song(id: songID)) {
+            sources.append(.song(id: songID))
+        }
+
+        let albumName = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !albumName.isEmpty {
+            let albumOwner = albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            sources.append(
+                .album(
+                    name: albumName,
+                    artist: albumOwner.isEmpty ? effectiveArtist : albumOwner
+                )
+            )
+        }
+
+        let artistName = effectiveArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !artistName.isEmpty {
+            sources.append(.artist(name: artistName))
+        }
+        return sources
+    }
+
     /// Filter helper used by the inline search on long lists.
     public func matches(_ keyword: String) -> Bool {
         let needle = keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

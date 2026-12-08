@@ -138,6 +138,11 @@ public final class PlayerEngine {
             seek(to: 0)
             return
         }
+        skipToPrevious()
+    }
+
+    /// Always moves to the previous queue item, regardless of playback time.
+    public func skipToPrevious() {
         if queue.previous() != nil {
             loadCurrent(autoPlay: status.isPlaying || status == .loading)
         } else {

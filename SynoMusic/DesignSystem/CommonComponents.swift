@@ -6,6 +6,7 @@ struct SectionHeader: View {
     var subtitle: String?
     var actionTitle: String?
     var action: (() -> Void)?
+    var actionAccessibilityIdentifier: String?
 
     @Environment(\.colorScheme) private var scheme
 
@@ -33,6 +34,7 @@ struct SectionHeader: View {
                     .foregroundStyle(AppTheme.secondaryText(scheme))
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier(actionAccessibilityIdentifier ?? actionTitle)
             }
         }
     }

@@ -1,6 +1,11 @@
 import SwiftUI
 import SynoMusicCore
 
+enum SongRowDensity {
+    case regular
+    case compact
+}
+
 struct SongRow: View {
     let song: Song
     var context: [Song]?
@@ -11,15 +16,23 @@ struct SongRow: View {
     var showMenu: Bool = true
     var showDuration: Bool = true
     var playlistID: String?
+    var density: SongRowDensity = .regular
+    var onTap: (() -> Void)?
 
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
     private var isCurrent: Bool { model.player.currentSong?.id == song.id }
     private var isFavorite: Bool { model.isFavorite(song) }
+    private var iconSize: CGFloat { density == .regular ? 48 : 40 }
+    private var iconCornerRadius: CGFloat { density == .regular ? 12 : 8 }
+    private var rowSpacing: CGFloat { density == .regular ? 12 : 10 }
+    private var titleSize: CGFloat { density == .regular ? 15 : 14 }
+    private var secondarySize: CGFloat { density == .regular ? 12 : 11 }
+    private var verticalPadding: CGFloat { density == .regular ? 7 : 4 }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: rowSpacing) {
             if let index {
                 Text(String(format: "%02d", index))
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
@@ -28,8 +41,8 @@ struct SongRow: View {
             }
 
             if showCover {
-                SongArtwork(song: song, cornerRadius: 12)
-                    .frame(width: 48, height: 48)
+                SongLeadingArtwork(song: song, cornerRadius: iconCornerRadius)
+                    .frame(width: iconSize, height: iconSize)
                     .overlay(alignment: .bottomTrailing) {
                         if isCurrent {
                             Image(systemName: model.player.isPlaying ? "waveform" : "pause.fill")
@@ -45,10 +58,10 @@ struct SongRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(song.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: titleSize, weight: density == .regular ? .semibold : .medium))
                         .foregroundStyle(isCurrent ? AppTheme.accent : AppTheme.primaryText(scheme))
                         .lineLimit(1)
-                    if let badge = song.qualityBadge {
+                    if density == .regular, let badge = song.qualityBadge {
                         TagChip(text: badge, color: song.isLikelyLossless ? Color(hex: 0xD4A64A) : AppTheme.accent)
                     }
                 }
@@ -61,7 +74,7 @@ struct SongRow: View {
                             .lineLimit(1)
                     }
                 }
-                .font(.system(size: 12))
+                .font(.system(size: secondarySize))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
             }
             .layoutPriority(1)
@@ -149,10 +162,10 @@ struct SongRow: View {
             }
         }
         .padding(.horizontal, 6)
-        .padding(.vertical, 7)
+        .padding(.vertical, verticalPadding)
         .background {
             if isCurrent {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: density == .regular ? 14 : 12, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [
@@ -168,7 +181,11 @@ struct SongRow: View {
         .contentShape(Rectangle())
         .onTapGesture {
             Haptics.tap()
-            model.play(song, context: context)
+            if let onTap {
+                onTap()
+            } else {
+                model.play(song, context: context)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(song.title)，\(song.unknownSafeArtist)")
@@ -178,29 +195,46 @@ struct SongRow: View {
     }
 }
 
-struct CompactSongRow: View {
-    let song: Song
+/// Shared song-list container used by every song browsing surface.
+struct SongList: View {
+    let songs: [Song]
     var context: [Song]?
-    @Environment(AppModel.self) private var model
+    var showsIndex: Bool = true
+    var showAlbum: Bool = true
+    var showFavorite: Bool = false
+    var showMenu: Bool = true
+    var showDuration: Bool = true
+    var playlistID: String?
+    var density: SongRowDensity = .regular
+    var onTap: ((Song) -> Void)?
+    var accessory: ((Song) -> AnyView)?
+
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        HStack(spacing: 10) {
-            SongArtwork(song: song, cornerRadius: 8)
-                .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(song.title)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(model.player.currentSong?.id == song.id ? AppTheme.accent : AppTheme.primaryText(scheme))
-                    .lineLimit(1)
-                Text(song.unknownSafeArtist)
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
-                    .lineLimit(1)
+        LazyVStack(spacing: 0) {
+            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                HStack(spacing: 0) {
+                    SongRow(
+                        song: song,
+                        context: context ?? songs,
+                        index: showsIndex ? index + 1 : nil,
+                        showAlbum: showAlbum,
+                        showFavorite: showFavorite,
+                        showMenu: showMenu,
+                        showDuration: showDuration,
+                        playlistID: playlistID,
+                        density: density,
+                        onTap: onTap.map { action in { action(song) } }
+                    )
+                    if let accessory {
+                        accessory(song)
+                    }
+                }
+                if index < songs.count - 1 {
+                    Divider().overlay(AppTheme.separator(scheme))
+                }
             }
-            Spacer(minLength: 0)
         }
-        .contentShape(Rectangle())
-        .onTapGesture { model.play(song, context: context) }
     }
 }

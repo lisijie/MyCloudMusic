@@ -16,7 +16,7 @@ struct MiniPlayer: View {
                     model.showPlayer = true
                 } label: {
                     HStack(spacing: 10) {
-                        SongArtwork(song: song, cornerRadius: 11)
+                        SongLeadingArtwork(song: song, cornerRadius: 11)
                             .frame(width: 44, height: 44)
                             .overlay(alignment: .bottomTrailing) {
                                 Image(systemName: "waveform")

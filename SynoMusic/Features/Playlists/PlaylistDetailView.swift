@@ -192,19 +192,7 @@ struct SmartSongCollectionView: View {
                     )
                     .padding(.top, 8)
                 } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(displaySongs.enumerated()), id: \.element.id) { index, song in
-                            SongRow(
-                                song: song,
-                                context: displaySongs,
-                                index: index + 1,
-                                showAlbum: true
-                            )
-                            if song.id != displaySongs.last?.id {
-                                Divider().overlay(AppTheme.separator(scheme))
-                            }
-                        }
-                    }
+                    SongList(songs: displaySongs, showAlbum: true)
                 }
             }
             .padding(.horizontal, 18)
@@ -481,20 +469,11 @@ struct PlaylistDetailView: View {
     }
 
     private var songList: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(displaySongs.enumerated()), id: \.element.id) { index, song in
-                SongRow(
-                    song: song,
-                    context: displaySongs,
-                    index: index + 1,
-                    showAlbum: true,
-                    playlistID: isLocal ? currentPlaylist.id : nil
-                )
-                if song.id != displaySongs.last?.id {
-                    Divider().overlay(AppTheme.separator(scheme))
-                }
-            }
-        }
+        SongList(
+            songs: displaySongs,
+            showAlbum: true,
+            playlistID: isLocal ? currentPlaylist.id : nil
+        )
     }
 
     private func load() async {
@@ -544,18 +523,15 @@ private struct AddTracksSheet: View {
                             message: "换个关键词试试。"
                         )
                     } else {
-                        ForEach(results) { song in
-                            AddTrackRow(
-                                song: song,
-                                isAdded: existingIDs.contains(song.id)
-                            ) {
-                                Task { await model.add(song, to: currentPlaylist) }
-                            }
-
-                            if song.id != results.last?.id {
-                                Divider().overlay(AppTheme.separator(scheme))
-                            }
-                        }
+                        SongList(
+                            songs: results,
+                            showsIndex: false,
+                            showAlbum: true,
+                            showMenu: false,
+                            showDuration: false,
+                            onTap: addSongIfNeeded,
+                            accessory: addTrackAccessory
+                        )
                     }
                 }
                 .padding(.horizontal, 18)
@@ -574,33 +550,18 @@ private struct AddTracksSheet: View {
         }
         .presentationDetents([.medium, .large])
     }
-}
 
-private struct AddTrackRow: View {
-    let song: Song
-    let isAdded: Bool
-    let action: () -> Void
+    private func addSongIfNeeded(_ song: Song) {
+        guard !existingIDs.contains(song.id) else { return }
+        Task { await model.add(song, to: currentPlaylist) }
+    }
 
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        HStack(spacing: 12) {
-            SongArtwork(song: song, cornerRadius: 9)
-                .frame(width: 44, height: 44)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(song.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(AppTheme.primaryText(scheme))
-                    .lineLimit(1)
-                Text("\(song.unknownSafeArtist) · \(song.unknownSafeAlbum)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-            Button(action: action) {
+    private func addTrackAccessory(_ song: Song) -> AnyView {
+        let isAdded = existingIDs.contains(song.id)
+        return AnyView(
+            Button {
+                addSongIfNeeded(song)
+            } label: {
                 Image(systemName: isAdded ? "checkmark.circle.fill" : "plus.circle")
                     .font(.system(size: 23, weight: .medium))
                     .foregroundStyle(isAdded ? Color.green : AppTheme.accent)
@@ -610,12 +571,6 @@ private struct AddTrackRow: View {
             .disabled(isAdded)
             .accessibilityLabel(isAdded ? "已在歌单中" : "添加到歌单")
             .accessibilityIdentifier("addPlaylistSong-\(song.id)")
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard !isAdded else { return }
-            action()
-        }
-        .padding(.vertical, 7)
+        )
     }
 }

@@ -117,3 +117,45 @@ final class DemoContentTests: XCTestCase {
         XCTAssertEqual(first.count, 10)
     }
 }
+
+final class SongArtworkSourceTests: XCTestCase {
+    func testArtworkSourcesPreferSongThenAlbumThenArtist() {
+        let song = Song(
+            id: "song-1",
+            title: "Track",
+            artist: "Track Artist",
+            album: "Album",
+            albumArtist: "Album Artist",
+            coverID: "cover-1"
+        )
+
+        XCTAssertEqual(
+            song.artworkSources,
+            [
+                .song(id: "song-1"),
+                .song(id: "cover-1"),
+                .album(name: "Album", artist: "Album Artist"),
+                .artist(name: "Track Artist")
+            ]
+        )
+    }
+
+    func testArtworkSourcesSkipMissingAlbumAndUseAlbumArtistFallback() {
+        let song = Song(
+            id: "song-2",
+            title: "Track",
+            artist: "",
+            album: "",
+            albumArtist: "Album Artist",
+            coverID: "song-2"
+        )
+
+        XCTAssertEqual(
+            song.artworkSources,
+            [
+                .song(id: "song-2"),
+                .artist(name: "Album Artist")
+            ]
+        )
+    }
+}

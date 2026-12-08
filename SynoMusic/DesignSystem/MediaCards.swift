@@ -1,5 +1,6 @@
 import SwiftUI
 import SynoMusicCore
+import UIKit
 
 struct PlaylistCoverArt: View {
     let playlist: Playlist
@@ -111,11 +112,16 @@ struct ArtistAvatar: View {
     var size: CGFloat = 62
     var cornerRadius: CGFloat?
     @Environment(AppModel.self) private var model
+    @State private var artistImage: UIImage?
 
     var body: some View {
         Group {
-            if let song = coverSong {
-                SongArtwork(song: song, cornerRadius: size / 2)
+            if let artistImage {
+                Image(uiImage: artistImage)
+                    .resizable()
+                    .scaledToFill()
+            } else if let song = coverSong {
+                SongLeadingArtwork(song: song, cornerRadius: size / 2)
             } else {
                 StaticArtwork(
                     seed: StableHash.seed(artist.name),
@@ -129,6 +135,13 @@ struct ArtistAvatar: View {
         .overlay(
             Circle().strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
         )
+        .task(id: artist.id) {
+            artistImage = nil
+            guard let url = await model.artistPhotoURL(for: artist),
+                  let image = await CoverImageCache.shared.image(for: url) else { return }
+            guard !Task.isCancelled else { return }
+            artistImage = image
+        }
     }
 
     private var coverSong: Song? {

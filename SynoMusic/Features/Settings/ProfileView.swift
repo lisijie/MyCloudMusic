@@ -215,14 +215,15 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
             }
-            VStack(spacing: 0) {
-                ForEach(Array(model.recentSongs.prefix(3))) { song in
-                    CompactSongRow(song: song, context: model.recentSongs)
-                    if song.id != model.recentSongs.prefix(3).last?.id {
-                        Divider().overlay(AppTheme.separator(scheme)).padding(.leading, 50)
-                    }
-                }
-            }
+            SongList(
+                songs: Array(model.recentSongs.prefix(3)),
+                context: model.recentSongs,
+                showsIndex: false,
+                showAlbum: false,
+                showMenu: false,
+                showDuration: false,
+                density: .compact
+            )
             .padding(.vertical, 4)
             .cardStyle(scheme, radius: 16)
         }

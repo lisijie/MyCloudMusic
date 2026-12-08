@@ -36,12 +36,16 @@ struct QueueView: View {
                             }
                             .padding(.horizontal, 2)
 
-                            ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, song in
-                                upcomingRow(song, index: index)
-                                if song.id != upcoming.last?.id {
-                                    Divider().overlay(AppTheme.separator(scheme)).padding(.leading, 56)
-                                }
-                            }
+                            SongList(
+                                songs: upcoming,
+                                showAlbum: false,
+                                showMenu: false,
+                                onTap: { song in
+                                    Haptics.tap()
+                                    model.player.jump(to: song.id)
+                                },
+                                accessory: queueRemoveAccessory
+                            )
                         }
                     } else if model.player.currentSong != nil {
                         HStack(spacing: 6) {
@@ -142,28 +146,8 @@ struct QueueView: View {
         .cardStyle(scheme, radius: 18)
     }
 
-    private func upcomingRow(_ song: Song, index: Int) -> some View {
-        HStack(spacing: 10) {
-            Text("\(index + 1)")
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(AppTheme.tertiaryText(scheme))
-                .frame(width: 18)
-            SongArtwork(song: song, cornerRadius: 7)
-                .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(AppTheme.primaryText(scheme))
-                    .lineLimit(1)
-                Text(song.unknownSafeArtist)
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Text(song.durationText)
-                .font(.system(size: 10, design: .rounded).monospacedDigit())
-                .foregroundStyle(AppTheme.tertiaryText(scheme))
+    private func queueRemoveAccessory(_ song: Song) -> AnyView {
+        AnyView(
             Button {
                 model.removeFromQueue(song)
             } label: {
@@ -174,13 +158,8 @@ struct QueueView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            Haptics.tap()
-            model.player.jump(to: song.id)
-        }
+            .accessibilityLabel("从播放队列移除")
+        )
     }
 
     private var controls: some View {

@@ -129,6 +129,73 @@ final class SynoMusicUITests: XCTestCase {
         snap("01-favorites")
     }
 
+    func testAllSongsShowsArtistArtworkFallback() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.staticTexts["全部歌曲"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["全部歌曲"].waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.descendants(matching: .any)["songRow-demo-1"].waitForExistence(timeout: 10)
+        )
+        snap("16-all-songs-artist-artwork")
+    }
+
+    func testMiniPlayerUsesSharedSongArtwork() throws {
+        app.terminate()
+        app.launchArguments = ["-demo", "-autoplay"]
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["openPlayerButton"].waitForExistence(timeout: 20)
+        )
+        snap("17-mini-player-shared-artwork")
+    }
+
+    func testArtistListUsesSharedAvatarFallback() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["tab-artists"].tap()
+        XCTAssertTrue(app.staticTexts["歌手"].waitForExistence(timeout: 10))
+
+        let artistRow = app.descendants(matching: .any)["artistRow-晚风电台"]
+        if !artistRow.waitForExistence(timeout: 3) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(artistRow.waitForExistence(timeout: 10))
+        snap("18-artist-list-shared-avatars")
+    }
+
+    func testPlayerSwipesBetweenTracks() throws {
+        app.terminate()
+        app.launchArguments = ["-demo", "-autoplay", "-openPlayer"]
+        app.launch()
+
+        XCTAssertTrue(app.descendants(matching: .any)["playPauseButton"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Midnight Drive"].waitForExistence(timeout: 10))
+
+        app.swipeLeft()
+        XCTAssertTrue(app.staticTexts["Chrome Hearts"].waitForExistence(timeout: 10))
+
+        app.swipeRight()
+        XCTAssertTrue(app.staticTexts["Midnight Drive"].waitForExistence(timeout: 10))
+    }
+
+    func testHomeAlbumRecommendationOpensAllAlbums() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["homeAllAlbums"].tap()
+        XCTAssertTrue(app.navigationBars["所有专辑"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["按专辑整理的全部音乐"].waitForExistence(timeout: 10))
+    }
+
+    func testHomeRecentPlaybackOpensSongList() throws {
+        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        app.buttons["homeRecentSongs"].tap()
+        XCTAssertTrue(app.navigationBars["最近播放"].waitForExistence(timeout: 10))
+
+        let recentSong = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "songRow-"))
+            .firstMatch
+        XCTAssertTrue(recentSong.waitForExistence(timeout: 10))
+    }
+
     func testCreateLocalPlaylistAndAddSong() throws {
         app.terminate()
         app.launchArguments = ["-reset", "-demo"]

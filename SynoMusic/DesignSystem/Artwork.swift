@@ -113,6 +113,55 @@ struct SongArtwork: View {
     }
 }
 
+/// Shared leading artwork for song lists and the vinyl centre label.
+/// Resolution order: embedded song image, album cover, artist photo, artist name.
+struct SongLeadingArtwork: View {
+    let song: Song
+    var cornerRadius: CGFloat = 12
+
+    @Environment(AppModel.self) private var model
+    @State private var image: UIImage?
+
+    var body: some View {
+        ArtworkTile(
+            seed: StableHash.seed(song.unknownSafeArtist),
+            title: song.unknownSafeArtist,
+            image: image,
+            cornerRadius: cornerRadius,
+            showsTitle: false
+        )
+        .overlay {
+            if image == nil {
+                GeometryReader { geometry in
+                    let side = min(geometry.size.width, geometry.size.height)
+                    Text(song.unknownSafeArtist)
+                        .font(.system(size: min(max(9, side * 0.18), 22), weight: .bold, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.55)
+                        .foregroundStyle(.white.opacity(0.94))
+                        .shadow(color: .black.opacity(0.30), radius: 2, y: 1)
+                        .padding(side * 0.08)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: song.id) {
+            image = nil
+            let urls = await model.artistArtworkURLs(for: song)
+            for url in urls {
+                guard !Task.isCancelled else { return }
+                if let candidate = await CoverImageCache.shared.image(for: url) {
+                    guard !Task.isCancelled else { return }
+                    image = candidate
+                    return
+                }
+            }
+        }
+    }
+}
+
 struct StaticArtwork: View {
     let seed: UInt64
     let title: String

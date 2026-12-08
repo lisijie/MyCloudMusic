@@ -103,6 +103,8 @@ final class AppModel {
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
     @ObservationIgnored private var coverURLCache: [String: URL] = [:]
+    @ObservationIgnored private var artistArtworkURLCache: [String: [URL]] = [:]
+    @ObservationIgnored private var artistPhotoURLCache: [String: URL] = [:]
     @ObservationIgnored private var syncGeneration = 0
     @ObservationIgnored private var activeScope: LibraryScope = .live
 
@@ -290,6 +292,8 @@ final class AppModel {
             connection = .connected(nickname: config.displayName ?? config.account, server: config.displayAddress)
             activeScope = .live
             coverURLCache = [:]
+            artistArtworkURLCache = [:]
+            artistPhotoURLCache = [:]
             player.stopAndClear()
             nowPlaying?.clear()
             showOnboarding = false
@@ -337,6 +341,8 @@ final class AppModel {
         lyricsSource = nil
         playlistSongsCache = [:]
         coverURLCache = [:]
+        artistArtworkURLCache = [:]
+        artistPhotoURLCache = [:]
         serverDescription = nil
         connection = .unconfigured
         showLogin = true
@@ -365,6 +371,8 @@ final class AppModel {
         playlistSongsCache = [:]
         playlistLoadingIDs = []
         coverURLCache = [:]
+        artistArtworkURLCache = [:]
+        artistPhotoURLCache = [:]
         dailySongs = DailyMix.songs(from: DemoContent.songs, limit: 30)
         serverDescription = "本地演示 · 原创合成音频"
         isSyncing = false
@@ -832,6 +840,28 @@ final class AppModel {
         guard let service = await router.current(),
               let url = await service.coverURL(for: song) else { return nil }
         coverURLCache[song.id] = url
+        return url
+    }
+
+    func artistArtworkURLs(for song: Song) async -> [URL] {
+        guard !connection.isDemo else { return [] }
+        if let cached = artistArtworkURLCache[song.id] {
+            return cached
+        }
+        guard let service = await router.current() else { return [] }
+        let urls = await service.artworkURLs(for: song)
+        artistArtworkURLCache[song.id] = urls
+        return urls
+    }
+
+    func artistPhotoURL(for artist: Artist) async -> URL? {
+        guard !connection.isDemo else { return nil }
+        if let cached = artistPhotoURLCache[artist.id] {
+            return cached
+        }
+        guard let service = await router.current(),
+              let url = await service.artistCoverURL(for: artist) else { return nil }
+        artistPhotoURLCache[artist.id] = url
         return url
     }
 
