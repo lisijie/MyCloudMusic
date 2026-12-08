@@ -143,23 +143,21 @@ struct CustomTabBar: View {
                         }
                     }
                 } label: {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 4) {
                         Image(systemName: selection == tab ? tab.selectedIcon : tab.icon)
-                            .font(.system(size: 18, weight: selection == tab ? .semibold : .medium))
-                            .frame(height: 21)
+                            .font(.system(size: 21, weight: selection == tab ? .semibold : .medium))
+                            .frame(height: 24)
                         Text(tab.title)
-                            .font(.system(size: 9.5, weight: selection == tab ? .semibold : .medium))
+                            .font(.system(size: 11, weight: selection == tab ? .semibold : .medium))
                     }
                     .foregroundStyle(selection == tab ? AppTheme.accent : AppTheme.secondaryText(scheme))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(height: 56)
                     .background {
                         if selection == tab {
                             Capsule()
                                 .fill(
-                                    scheme == .dark
-                                        ? Color.white.opacity(0.10)
-                                        : Color.black.opacity(0.055)
+                                    AppTheme.accent.opacity(scheme == .dark ? 0.20 : 0.10)
                                 )
                                 .overlay {
                                     Capsule()
@@ -181,7 +179,7 @@ struct CustomTabBar: View {
                 .accessibilityAddTraits(selection == tab ? [.isSelected, .isButton] : .isButton)
             }
         }
-        .padding(4)
+        .padding(5)
         .floatingGlass(in: Capsule(), scheme: scheme)
     }
 }
