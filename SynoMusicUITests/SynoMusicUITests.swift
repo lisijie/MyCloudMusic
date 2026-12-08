@@ -15,7 +15,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testDemoBrowsePlayAndManage() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20), "Home screen should load in demo mode")
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20), "Home screen should load in demo mode")
         snap("01-home")
 
         // Search
@@ -123,14 +123,14 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testFavoritesFirstScreen() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         app.buttons["tab-favorites"].tap()
         XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
         snap("01-favorites")
     }
 
     func testAllSongsShowsArtistArtworkFallback() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         app.staticTexts["全部歌曲"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["全部歌曲"].waitForExistence(timeout: 10))
         XCTAssertTrue(
@@ -151,7 +151,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testArtistListUsesSharedAvatarFallback() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         app.buttons["tab-artists"].tap()
         XCTAssertTrue(app.staticTexts["歌手"].waitForExistence(timeout: 10))
 
@@ -179,16 +179,16 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testHomeAlbumRecommendationOpensAllAlbums() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         app.buttons["homeAllAlbums"].tap()
         XCTAssertTrue(app.navigationBars["所有专辑"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["按专辑整理的全部音乐"].waitForExistence(timeout: 10))
     }
 
-    func testHomeRecentPlaybackOpensSongList() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
-        app.buttons["homeRecentSongs"].tap()
-        XCTAssertTrue(app.navigationBars["最近播放"].waitForExistence(timeout: 10))
+    func testHomeAllSongsOpensSongList() throws {
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
+        app.buttons["homeAllSongs"].tap()
+        XCTAssertTrue(app.navigationBars["全部歌曲"].waitForExistence(timeout: 10))
 
         let recentSong = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "songRow-"))
@@ -201,7 +201,7 @@ final class SynoMusicUITests: XCTestCase {
         app.launchArguments = ["-reset", "-demo"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         app.buttons["tab-playlists"].tap()
         XCTAssertTrue(app.staticTexts["我的歌单"].waitForExistence(timeout: 10))
 
@@ -227,99 +227,32 @@ final class SynoMusicUITests: XCTestCase {
         )
     }
 
-    func testModuleSwipeNavigationAndBoundaries() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
-        swipeModule(left: false)
-        XCTAssertTrue(app.buttons["tab-home"].isSelected)
-
-        for tab in ["playlists", "favorites", "artists", "profile"] {
+    func testHorizontalSwipesDoNotSwitchModules() throws {
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
+        for tab in ["home", "playlists", "favorites", "artists", "profile"] {
+            app.buttons["tab-\(tab)"].tap()
+            XCTAssertTrue(app.buttons["tab-\(tab)"].isSelected)
             swipeModule(left: true)
             XCTAssertTrue(app.buttons["tab-\(tab)"].isSelected)
-        }
-        swipeModule(left: true)
-        XCTAssertTrue(app.buttons["tab-profile"].isSelected)
-
-        for tab in ["artists", "favorites", "playlists", "home"] {
             swipeModule(left: false)
             XCTAssertTrue(app.buttons["tab-\(tab)"].isSelected)
         }
     }
 
-    func testShortSwipeOverScrollableContentSwitchesModule() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
-        app.buttons["tab-favorites"].tap()
-        XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
-
-        // A deliberate short drag over the scroll view should work without a long, fast fling.
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55))
-        let end = start.withOffset(CGVector(dx: -72, dy: 8))
-        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.buttons["tab-artists"].isSelected)
-
-        let reverseStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.55))
-        let reverseEnd = reverseStart.withOffset(CGVector(dx: 72, dy: -8))
-        reverseStart.press(forDuration: 0.05, thenDragTo: reverseEnd, withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.buttons["tab-favorites"].isSelected)
-    }
-
-    func testSwipeReleaseCommitsAfterSpringBack() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
-        app.buttons["tab-favorites"].tap()
-        XCTAssertTrue(app.staticTexts["我喜欢的音乐"].waitForExistence(timeout: 10))
-
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.55))
-        // Below threshold: return to the same card, then allow the next gesture to commit.
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -15, dy: 0)),
-                    withVelocity: .slow, thenHoldForDuration: 0.2)
-        XCTAssertTrue(app.buttons["tab-favorites"].isSelected)
-
-        for _ in 0..<3 {
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -90, dy: 0)),
-                        withVelocity: .slow, thenHoldForDuration: 0.2)
-            let artistsSelected = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "isSelected == true"), object: app.buttons["tab-artists"])
-            XCTAssertEqual(XCTWaiter.wait(for: [artistsSelected], timeout: 3), .completed)
-
-            let reverse = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.55))
-            reverse.press(forDuration: 0.05, thenDragTo: reverse.withOffset(CGVector(dx: 90, dy: 0)),
-                          withVelocity: .slow, thenHoldForDuration: 0.2)
-            let favoritesSelected = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "isSelected == true"), object: app.buttons["tab-favorites"])
-            XCTAssertEqual(XCTWaiter.wait(for: [favoritesSelected], timeout: 3), .completed)
-        }
-    }
-
-    func testSwipeStartingOnButtonDoesNotActivateIt() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
-        let search = app.buttons["homeSearch"]
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-
-        // Stay within the wide search button on release, even when the card moves.
-        let start = search.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -90, dy: 0)),
-                    withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.buttons["tab-playlists"].isSelected)
-        XCTAssertFalse(app.textFields["searchField"].exists)
-
-        app.buttons["tab-home"].tap()
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: search)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 3), .completed)
-
-        // A drag that springs back must suppress its release too.
-        let shortStart = search.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
-        shortStart.press(forDuration: 0.05, thenDragTo: shortStart.withOffset(CGVector(dx: -25, dy: 0)),
-                         withVelocity: .slow, thenHoldForDuration: 0.2)
+    func testRightEdgeSwipeReturnsToPreviousPage() throws {
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
+        app.buttons["homeAllSongs"].tap()
+        XCTAssertTrue(app.navigationBars["全部歌曲"].waitForExistence(timeout: 10))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(app.buttons["homeAllSongs"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["全部歌曲"].exists)
         XCTAssertTrue(app.buttons["tab-home"].isSelected)
-        XCTAssertFalse(app.textFields["searchField"].exists)
-
-        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: search)
-        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 3), .completed)
-        search.tap()
-        XCTAssertTrue(app.textFields["searchField"].waitForExistence(timeout: 5))
     }
 
     func testVerticalScrollDoesNotSwitchModule() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         let end = start.withOffset(CGVector(dx: -45, dy: -220))
         start.press(forDuration: 0.05, thenDragTo: end)
@@ -327,7 +260,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testDetailSwipeDoesNotSwitchModule() throws {
-        XCTAssertTrue(app.staticTexts["每日推荐"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         app.buttons["tab-playlists"].tap()
         let playlist = app.descendants(matching: .any)["gridPlaylist-demo-playlist-1"]
         XCTAssertTrue(playlist.waitForExistence(timeout: 10))

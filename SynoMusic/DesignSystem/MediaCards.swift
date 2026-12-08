@@ -74,14 +74,12 @@ struct PlaylistCard: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText(scheme))
                 .lineLimit(2)
-                .frame(height: 38, alignment: .topLeading)
-            Text(
-                playlist.isFavorites
-                    ? "本地收藏"
-                    : playlist.isLocal ? "自建歌单" : "群晖歌单"
-            )
-                .font(.system(size: 11))
-                .foregroundStyle(AppTheme.tertiaryText(scheme))
+                .fixedSize(horizontal: false, vertical: true)
+            if !playlist.isFavorites {
+                Text(playlist.isLocal ? "自建歌单" : "群晖歌单")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.tertiaryText(scheme))
+            }
         }
         .frame(width: width, alignment: .leading)
     }

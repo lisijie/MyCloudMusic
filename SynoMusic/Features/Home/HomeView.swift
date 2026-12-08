@@ -17,7 +17,7 @@ struct HomeView: View {
 
                 SyncBanner()
 
-                dailyCard
+                libraryCard
                 quickActions
 
                 if model.hasLibrary {
@@ -25,7 +25,6 @@ struct HomeView: View {
                     recentSection
                     albumSection
                     artistSection
-                    allSongsEntry
                 } else {
                     emptyLibrary
                 }
@@ -143,134 +142,122 @@ struct HomeView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private var dailyCard: some View {
+    private var libraryCard: some View {
         Button {
             Haptics.tap()
-            if model.dailySongs.isEmpty {
-                model.shuffleAll()
-            } else {
-                model.playAll(model.dailySongs)
-            }
+            model.playAll(model.songs)
         } label: {
-            ZStack(alignment: .leading) {
-                LinearGradient(
-                    colors: [Color(hex: 0xF5525F), Color(hex: 0xC0193B), Color(hex: 0x7E0C24)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                    .frame(width: 210, height: 210)
-                    .offset(x: 235, y: -46)
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                    .frame(width: 150, height: 150)
-                    .offset(x: 265, y: -16)
-                Circle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(width: 86, height: 86)
-                    .offset(x: 296, y: 30)
-                Image(systemName: "waveform")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.75))
-                    .offset(x: 290, y: 30)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("DAILY MIX")
-                        .font(.system(size: 9, weight: .heavy))
-                        .tracking(2)
-                        .foregroundStyle(.white.opacity(0.55))
-                    Text("每日推荐")
-                        .font(.system(size: 30, weight: .bold))
+            HStack(alignment: .bottom, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("你的云端声场")
+                        .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.white)
-                        .padding(.top, 2)
-                    Text("\(dateLine) · \(model.dailySongs.count) 首")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.65))
-                        .padding(.top, 5)
-                    Spacer(minLength: 14)
-                    HStack(spacing: 6) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text("立即播放")
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(Color(hex: 0xA81432))
-                    .padding(.horizontal, 13)
-                    .frame(height: 30)
-                    .background(.white)
-                    .clipShape(Capsule())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text("\(model.songs.count) 首歌曲 · 你的音乐库")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                    Label("立即播放", systemImage: "play.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0x211B1C))
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(.white)
+                        .clipShape(Capsule())
                 }
-                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                coverCollage
+                    .frame(width: 116, height: 116)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .rotationEffect(.degrees(4))
+                    .accessibilityHidden(true)
             }
-            .frame(height: 178)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+            .padding(20)
+            .frame(maxWidth: .infinity, minHeight: 160, alignment: .center)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: 0x211B1C), Color(hex: 0x481C22), Color(hex: 0xAD1823)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
             )
-            .shadow(color: Color(hex: 0x9A102B).opacity(0.25), radius: 18, y: 10)
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .shadow(color: AppTheme.accent.opacity(0.16), radius: 18, y: 8)
         }
         .buttonStyle(PressableButtonStyle())
+        .disabled(model.songs.isEmpty)
+        .accessibilityIdentifier("homeLibraryPlay")
+    }
+
+    private var coverCollage: some View {
+        Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+            ForEach(0..<2) { row in
+                GridRow {
+                    ForEach(0..<2) { column in
+                        let index = row * 2 + column
+                        Group {
+                            if !model.songs.isEmpty {
+                                SongArtwork(song: model.songs[index % model.songs.count], cornerRadius: 0)
+                            } else {
+                                Rectangle()
+                                    .fill(.white.opacity(0.1))
+                                    .overlay {
+                                        Image(systemName: "music.note")
+                                            .foregroundStyle(.white.opacity(0.5))
+                                    }
+                            }
+                        }
+                        .frame(width: 57, height: 57)
+                        .clipped()
+                    }
+                }
+            }
+        }
     }
 
     private var quickActions: some View {
-        HStack(spacing: 0) {
-            quickAction(icon: "shuffle", title: "私人漫游", color: Color(hex: 0x6B5CE7)) {
-                Haptics.tap()
-                model.shuffleAll()
-            }
-            quickAction(icon: "heart.fill", title: "我喜欢的", color: AppTheme.accent) {
-                withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .favorites }
-            }
-            NavigationLink {
-                SmartSongCollectionView(
-                    title: "最近播放",
-                    subtitle: "最近听过的歌曲",
-                    icon: "clock.fill",
-                    colors: [Color(hex: 0x2F9C95), Color(hex: 0x4FB7AA)],
-                    songs: model.recentSongs,
-                    emptyTitle: "还没有播放记录",
-                    emptyMessage: "播放一首歌曲后，最近听过的音乐会自动出现在这里。"
-                )
-            } label: {
-                quickActionLabel(
-                    icon: "clock.arrow.circlepath",
-                    title: "最近播放",
-                    color: Color(hex: 0x2F9C95)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeRecentSongs")
+        HStack(spacing: 12) {
             NavigationLink(value: Route.allSongs) {
-                quickActionLabel(icon: "music.note", title: "全部歌曲", color: Color(hex: 0xD18B2E))
+                libraryShortcut(icon: "music.note.list", title: "全部歌曲", count: model.songs.count, color: .blue)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("homeAllSongs")
+
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .favorites }
+            } label: {
+                libraryShortcut(icon: "heart.fill", title: "我喜欢的", count: model.favorites.count, color: AppTheme.accent)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("homeFavorites")
         }
-        .padding(.vertical, 6)
     }
 
-    private func quickAction(icon: String, title: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            quickActionLabel(icon: icon, title: title, color: color)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func quickActionLabel(icon: String, title: String, color: Color) -> some View {
-        VStack(spacing: 7) {
+    private func libraryShortcut(icon: String, title: String, count: Int, color: Color) -> some View {
+        HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(color)
-                .frame(width: 46, height: 46)
-                .background(color.opacity(0.10))
+                .frame(width: 36, height: 36)
+                .background(color.opacity(0.08))
                 .clipShape(Circle())
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(AppTheme.secondaryText(scheme))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryText(scheme))
+                Text("\(count)")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(AppTheme.primaryText(scheme))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 68)
+        .background(AppTheme.elevated(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private var playlistSection: some View {
@@ -338,7 +325,7 @@ struct HomeView: View {
     private var artistSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !model.popularArtists.isEmpty {
-                SectionHeader(title: "热门歌手", actionTitle: "全部") {
+                SectionHeader(title: "常听歌手", subtitle: "按你的曲库自动整理", actionTitle: "全部") {
                     withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .artists }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -354,34 +341,6 @@ struct HomeView: View {
                 }
             }
         }
-    }
-
-    private var allSongsEntry: some View {
-        NavigationLink(value: Route.allSongs) {
-            HStack(spacing: 12) {
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
-                    .frame(width: 42, height: 42)
-                    .background(AppTheme.accent.opacity(0.10))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("全部歌曲")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText(scheme))
-                    Text("\(model.songs.count) 首 · \(TimeFormatting.totalDuration(model.songs.totalDuration))")
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.secondaryText(scheme))
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppTheme.tertiaryText(scheme))
-            }
-            .padding(14)
-            .cardStyle(scheme, radius: 16)
-        }
-        .buttonStyle(.plain)
     }
 
     private var emptyLibrary: some View {

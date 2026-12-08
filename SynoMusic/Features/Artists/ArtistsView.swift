@@ -42,7 +42,7 @@ struct ArtistsView: View {
                     .padding(.top, 26)
                 } else {
                     LazyVGrid(
-                        columns: [GridItem(.flexible()), GridItem(.flexible())],
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3),
                         alignment: .leading,
                         spacing: 24
                     ) {
@@ -93,7 +93,7 @@ struct ArtistsView: View {
 
     private func artistCard(_ artist: Artist) -> some View {
         NavigationLink(value: Route.artist(artist)) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .center, spacing: 8) {
                 GeometryReader { geometry in
                     ArtistAvatar(artist: artist, size: geometry.size.width)
                 }
@@ -133,6 +133,5 @@ struct ArtistsView: View {
                 }
                 .allowsHitTesting(true)
         }
-        .padding(.trailing, 16)
     }
 }
