@@ -61,6 +61,13 @@ final class AppModel {
     var onlineLyricsEnabled = true
     var audioCacheLimitBytes: Int64 = AudioCache.defaultLimitBytes
     var audioCacheUsedBytes: Int64 = 0
+    var artworkRevision = 0
+    var artworkCacheUsedBytes: Int64 = 0
+    var artworkCacheCompleted = 0
+    var artworkCacheTotal = 0
+    var artworkCacheFailures = 0
+    var artworkCacheError: String?
+    var isCachingArtwork = false
     var connection: ConnectionState = .unconfigured
     var isSyncing = false
     var syncProgress = ""
@@ -102,9 +109,16 @@ final class AppModel {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
-    @ObservationIgnored private var coverURLCache: [String: URL] = [:]
-    @ObservationIgnored private var artistArtworkURLCache: [String: [URL]] = [:]
-    @ObservationIgnored private var artistPhotoURLCache: [String: URL] = [:]
+    @ObservationIgnored private let artworkCache = ArtworkCache()
+    @ObservationIgnored private let artworkImages = NSCache<NSURL, UIImage>()
+    @ObservationIgnored private var artworkNamespace = "unconfigured"
+    @ObservationIgnored private var artworkQueue: [SongArtworkSource] = []
+    @ObservationIgnored private var artworkAttempted: Set<SongArtworkSource> = []
+    @ObservationIgnored private var artworkWorkers: [Task<Void, Never>] = []
+    @ObservationIgnored private var artworkGeneration = 0
+    @ObservationIgnored private var artworkForceRefresh = false
+    @ObservationIgnored private var artworkDownloadsPaused = false
+    @ObservationIgnored private var lastArtworkSweep = Date.distantPast
     @ObservationIgnored private var syncGeneration = 0
     @ObservationIgnored private var activeScope: LibraryScope = .live
 
@@ -116,20 +130,29 @@ final class AppModel {
             database = MusicDatabase.inMemory()
         }
         self.database = database
+        artworkImages.countLimit = 300
 
         let router = ServiceRouter()
         let audioCache = AudioCache()
         self.router = router
         self.audioCache = audioCache
-        self.player = PlayerEngine(resolveSource: { song in
-            if let cached = await audioCache.cachedSource(for: song) {
-                return cached
-            }
-            guard let service = await router.current() else {
-                throw SynologyError.invalidConfiguration("还没有连接音乐库")
+        let remoteSource: @Sendable (Song) async throws -> StreamSource = { song in
+            let namespace = await audioCache.currentNamespace()
+            guard let service = await router.current(namespace: namespace) else {
+                throw SynologyError.invalidConfiguration("这首歌曲尚未缓存，请连接 NAS 后播放")
             }
             return try await service.streamSource(for: song)
-        })
+        }
+        self.player = PlayerEngine(
+            resolveSource: { song in
+                try await audioCache.resolveSource(for: song, remote: remoteSource)
+            },
+            recoverLocalSource: { song, source in
+                try await audioCache.invalidate(song: song, source: source)
+                return try await audioCache.resolveSource(for: song, expectedNamespace: source.cacheNamespace,
+                                                          remote: remoteSource)
+            }
+        )
     }
 
     // MARK: - Lifecycle
@@ -152,6 +175,9 @@ final class AppModel {
         }
 
         preferences = preferencesStore.load()
+        artworkNamespace = preferences.config?.mediaCacheNamespace ?? "unconfigured"
+        await audioCache.setNamespace(artworkNamespace)
+        await refreshArtworkCacheState()
         appearance = preferences.appearance
         onlineLyricsEnabled = preferences.onlineLyricsEnabled
         searchHistory = preferences.searchHistory
@@ -188,6 +214,7 @@ final class AppModel {
         if preferences.config != nil,
            let cached = (try? await database.loadLibrary()) ?? nil {
             library = cached
+            artworkCacheTotal = cached.artworkSources.count
             dailySongs = DailyMix.songs(from: cached.songs, limit: 30)
         }
 
@@ -204,25 +231,22 @@ final class AppModel {
         if let config = preferences.config, preferences.rememberPassword {
             let stored = (try? credentials.loadPassword(account: config.account, host: config.host)) ?? nil
             if let password = stored {
-                do {
-                    try await connect(
-                        config: config,
-                        password: password,
-                        otpCode: nil,
-                        rememberPassword: true
-                    )
-                    return
-                } catch {
-                    connection = .failed(message: error.localizedDescription)
-                    syncError = error.localizedDescription
+                Task {
+                    do {
+                        try await connect(config: config, password: password, otpCode: nil,
+                                          rememberPassword: true, background: true)
+                    } catch {
+                        syncError = error.localizedDescription
+                    }
                 }
+                return
             }
         }
 
         connection = .unconfigured
         if !preferences.hasCompletedOnboarding {
             showOnboarding = true
-        } else if preferences.config != nil {
+        } else if preferences.config != nil, library.songs.isEmpty {
             // A server is saved but the password was not (or could not be read).
             showLogin = true
         }
@@ -248,7 +272,7 @@ final class AppModel {
             await loadLocalState()
             return
         }
-        await syncLibrary()
+        await syncLibrary(forceArtworkRefresh: true)
     }
 
     // MARK: - Connection
@@ -257,10 +281,14 @@ final class AppModel {
         config: ServerConfiguration,
         password: String,
         otpCode: String?,
-        rememberPassword: Bool
+        rememberPassword: Bool,
+        background: Bool = false
     ) async throws {
         let wasDemo = connection.isDemo
+        let sameLibrary = !wasDemo && preferences.config?.mediaCacheNamespace == config.mediaCacheNamespace
+        stopArtworkWork()
         syncGeneration += 1
+        let generation = syncGeneration
         connection = .connecting
         syncError = nil
         syncProgress = "正在登录…"
@@ -273,9 +301,30 @@ final class AppModel {
                 otpCode: otpCode
             )
 
+            guard generation == syncGeneration else {
+                await client.disconnect()
+                throw CancellationError()
+            }
+            if !sameLibrary {
+                player.stopAndClear()
+                nowPlaying?.clear()
+                library = .empty
+                playlistSongsCache = [:]
+                try? await database.clearLibraryCache()
+            }
+            artworkNamespace = config.mediaCacheNamespace
+            await audioCache.setNamespace(artworkNamespace)
+            await refreshAudioCacheState()
+            await refreshArtworkCacheState()
+            guard generation == syncGeneration else {
+                await client.disconnect()
+                throw CancellationError()
+            }
+            artworkImages.removeAllObjects()
+            artworkRevision += 1
             self.client = client
             let service = LiveMusicService(client: client)
-            await router.set(service)
+            await router.set(service, namespace: artworkNamespace)
 
             preferences.config = config
             preferences.rememberPassword = rememberPassword
@@ -291,17 +340,13 @@ final class AppModel {
 
             connection = .connected(nickname: config.displayName ?? config.account, server: config.displayAddress)
             activeScope = .live
-            coverURLCache = [:]
-            artistArtworkURLCache = [:]
-            artistPhotoURLCache = [:]
-            player.stopAndClear()
-            nowPlaying?.clear()
             showOnboarding = false
             showLogin = false
-            showToast("已连接到 \(config.host)", icon: "wifi")
+            if !background { showToast("已连接到 \(config.host)", icon: "wifi") }
             await syncLibrary()
         } catch {
-            await router.set(wasDemo ? DemoMusicService() : nil)
+            guard generation == syncGeneration else { throw error }
+            await router.set(wasDemo ? DemoMusicService() : nil, namespace: wasDemo ? "demo" : nil)
             Task { await client.disconnect() }
             self.client = nil
             isSyncing = false
@@ -312,6 +357,7 @@ final class AppModel {
     }
 
     func signOut() async {
+        stopArtworkWork()
         syncGeneration += 1
         isSyncing = false
         syncProgress = ""
@@ -340,15 +386,22 @@ final class AppModel {
         currentLyrics = nil
         lyricsSource = nil
         playlistSongsCache = [:]
-        coverURLCache = [:]
-        artistArtworkURLCache = [:]
-        artistPhotoURLCache = [:]
+        artworkImages.removeAllObjects()
+        artworkRevision += 1
         serverDescription = nil
+        artworkNamespace = "unconfigured"
+        artworkCacheTotal = 0
+        artworkCacheFailures = 0
+        artworkCacheError = nil
+        await audioCache.setNamespace(artworkNamespace)
+        await refreshAudioCacheState()
+        await refreshArtworkCacheState()
         connection = .unconfigured
         showLogin = true
     }
 
     func startDemo() async {
+        stopArtworkWork()
         syncGeneration += 1
         isSyncing = false
         syncProgress = ""
@@ -358,21 +411,27 @@ final class AppModel {
             Task { await client.disconnect() }
         }
         client = nil
-        await router.set(DemoMusicService())
+        await router.set(DemoMusicService(), namespace: "demo")
 
         preferences.demoEnabled = true
         preferences.hasCompletedOnboarding = true
         savePreferences()
 
+        artworkNamespace = "demo"
+        artworkCacheTotal = 0
+        artworkCacheFailures = 0
+        artworkCacheError = nil
+        await audioCache.setNamespace(artworkNamespace)
+        await refreshAudioCacheState()
+        await refreshArtworkCacheState()
         connection = .demo
         activeScope = .demo
         library = DemoContent.library
         localPlaylists = []
         playlistSongsCache = [:]
         playlistLoadingIDs = []
-        coverURLCache = [:]
-        artistArtworkURLCache = [:]
-        artistPhotoURLCache = [:]
+        artworkImages.removeAllObjects()
+        artworkRevision += 1
         dailySongs = DailyMix.songs(from: DemoContent.songs, limit: 30)
         serverDescription = "本地演示 · 原创合成音频"
         isSyncing = false
@@ -406,7 +465,7 @@ final class AppModel {
 
     // MARK: - Library syncing
 
-    func syncLibrary() async {
+    func syncLibrary(forceArtworkRefresh: Bool = false) async {
         guard !isSyncing else { return }
         guard let service = await router.current() else { return }
         let generation = syncGeneration
@@ -483,6 +542,7 @@ final class AppModel {
                 syncError = "本地数据库写入失败：\(error.localizedDescription)"
             }
             await loadLocalState()
+            scheduleLibraryArtwork(force: forceArtworkRefresh)
         } catch {
             guard generation == syncGeneration else { return }
             syncError = error.localizedDescription
@@ -832,45 +892,168 @@ final class AppModel {
         nowPlaying?.refresh()
     }
 
-    func coverURL(for song: Song) async -> URL? {
-        guard !connection.isDemo else { return nil }
-        if let cached = coverURLCache[song.id] {
-            return cached
-        }
-        guard let service = await router.current(),
-              let url = await service.coverURL(for: song) else { return nil }
-        coverURLCache[song.id] = url
-        return url
+    /// Resolves all local candidates before allowing any remote work.
+    func artworkImage(for song: Song) async -> UIImage? {
+        await localArtwork(sources: song.artworkSources)
     }
 
-    func artistArtworkURLs(for song: Song) async -> [URL] {
-        guard !connection.isDemo else { return [] }
-        if let cached = artistArtworkURLCache[song.id] {
-            return cached
+    func artistImage(for artist: Artist) async -> UIImage? {
+        var sources: [SongArtworkSource] = [.artist(name: artist.name)]
+        if let song = song(id: artist.coverSongID ?? "") ?? artistSongs(artist).first {
+            sources.append(contentsOf: song.artworkSources)
         }
-        guard let service = await router.current() else { return [] }
-        let urls = await service.artworkURLs(for: song)
-        artistArtworkURLCache[song.id] = urls
-        return urls
+        return await localArtwork(sources: sources)
     }
 
-    func artistPhotoURL(for artist: Artist) async -> URL? {
+    private func localArtwork(sources: [SongArtworkSource]) async -> UIImage? {
         guard !connection.isDemo else { return nil }
-        if let cached = artistPhotoURLCache[artist.id] {
-            return cached
+        let namespace = artworkNamespace
+        var result: UIImage?
+        for source in sources {
+            let key = ArtworkCache.Key(namespace: namespace, source: source)
+            if let url = await artworkCache.localURL(for: key) {
+                if let image = artworkImages.object(forKey: url as NSURL) {
+                    result = image
+                } else if let image = UIImage(contentsOfFile: url.path) {
+                    artworkImages.setObject(image, forKey: url as NSURL)
+                    result = image
+                }
+                if result != nil { break }
+            }
         }
-        guard let service = await router.current(),
-              let url = await service.artistCoverURL(for: artist) else { return nil }
-        artistPhotoURLCache[artist.id] = url
-        return url
+        guard namespace == artworkNamespace, !Task.isCancelled else { return nil }
+        enqueueArtwork(sources, priority: true)
+        return result
     }
 
     func lockScreenArtwork(for song: Song) async -> UIImage? {
-        if let url = await coverURL(for: song),
-           let image = await CoverImageCache.shared.image(for: url) {
-            return image
+        await artworkImage(for: song) ?? ArtworkRenderer.appIcon
+    }
+
+    private func stopArtworkWork() {
+        artworkGeneration += 1
+        artworkWorkers.forEach { $0.cancel() }
+        artworkWorkers = []
+        artworkQueue = []
+        artworkAttempted = []
+        isCachingArtwork = false
+    }
+
+    func refreshArtworkIfNeeded() {
+        guard connection.isConnected, !isCachingArtwork, !artworkDownloadsPaused,
+              Date().timeIntervalSince(lastArtworkSweep) >= 24 * 60 * 60 else { return }
+        scheduleLibraryArtwork(force: false)
+    }
+
+    private func scheduleLibraryArtwork(force: Bool) {
+        stopArtworkWork()
+        lastArtworkSweep = Date()
+        artworkForceRefresh = force
+        artworkDownloadsPaused = false
+        artworkCacheFailures = 0
+        artworkCacheError = nil
+        let sources = library.artworkSources
+        artworkCacheTotal = sources.count
+        artworkRevision += 1
+        enqueueArtwork(sources, priority: false)
+    }
+
+    private func enqueueArtwork(_ sources: [SongArtworkSource], priority: Bool) {
+        guard connection.isConnected, client != nil, !artworkDownloadsPaused, artworkCacheError == nil else { return }
+        let additions = sources.filter { artworkAttempted.insert($0).inserted }
+        if priority {
+            // Promote pending visible images without duplicating active requests.
+            let wanted = Set(sources)
+            let promoted = artworkQueue.filter { wanted.contains($0) }
+            artworkQueue.removeAll { wanted.contains($0) }
+            artworkQueue.insert(contentsOf: additions + promoted, at: 0)
+        } else {
+            artworkQueue.append(contentsOf: additions)
         }
-        return ArtworkRenderer.appIcon
+        guard !artworkQueue.isEmpty, !isCachingArtwork else { return }
+        isCachingArtwork = true
+        let generation = artworkGeneration
+        let namespace = artworkNamespace
+        let force = artworkForceRefresh
+        guard let client else { return }
+        artworkWorkers = [Task { [weak self] in
+            guard let self else { return }
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0..<3 {
+                    group.addTask { @MainActor [weak self] in
+                        guard let self else { return }
+                        while generation == self.artworkGeneration, !Task.isCancelled,
+                              !self.artworkQueue.isEmpty {
+                            let source = self.artworkQueue.removeFirst()
+                            do {
+                                let url: URL
+                                switch source {
+                                case .song(let id): url = try await client.coverURL(for: id)
+                                case .album(let name, let artist):
+                                    url = try await client.albumCoverURL(for: name, artist: artist)
+                                case .artist(let name): url = try await client.artistCoverURL(for: name)
+                                }
+                                let key = ArtworkCache.Key(namespace: namespace, source: source)
+                                let hadLocalImage = await self.artworkCache.localURL(for: key) != nil
+                                let changed = try await self.artworkCache.refresh(
+                                    key: key, remoteURL: url, force: force)
+                                guard generation == self.artworkGeneration, !Task.isCancelled else { return }
+                                if changed {
+                                    if !hadLocalImage { self.artworkCacheCompleted += 1 }
+                                    self.artworkRevision += 1
+                                    if self.player.currentSong?.artworkSources.contains(source) == true {
+                                        self.nowPlaying?.invalidateArtwork()
+                                    }
+                                }
+                            } catch {
+                                guard generation == self.artworkGeneration, !Task.isCancelled else { return }
+                                self.artworkCacheFailures += 1
+                                let nsError = error as NSError
+                                if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
+                                    self.artworkCacheError = "存储空间不足，封面下载已暂停；已缓存封面仍可使用。"
+                                    self.artworkQueue = []
+                                } else if nsError.domain == NSURLErrorDomain,
+                                          [NSURLErrorNotConnectedToInternet, NSURLErrorCannotConnectToHost,
+                                           NSURLErrorCannotFindHost, NSURLErrorTimedOut,
+                                           NSURLErrorNetworkConnectionLost].contains(nsError.code) {
+                                    self.artworkCacheError = "NAS 暂时不可用，封面下载已暂停；下次同步时继续。"
+                                    self.artworkQueue = []
+                                }
+                            }
+                        }
+                    }
+                }
+                await group.waitForAll()
+            }
+            guard generation == self.artworkGeneration else { return }
+            self.isCachingArtwork = false
+            await self.refreshArtworkCacheState()
+        }]
+    }
+
+    private func refreshArtworkCacheState() async {
+        let namespace = artworkNamespace
+        let snapshot = await artworkCache.snapshot(namespace: namespace)
+        guard namespace == artworkNamespace else { return }
+        artworkCacheUsedBytes = snapshot.byteCount
+        artworkCacheCompleted = snapshot.entryCount
+    }
+
+    func clearArtworkCache() async {
+        artworkDownloadsPaused = true
+        stopArtworkWork()
+        do {
+            try await artworkCache.clear(namespace: artworkNamespace)
+            artworkImages.removeAllObjects()
+            artworkRevision += 1
+            nowPlaying?.invalidateArtwork()
+            artworkCacheFailures = 0
+            artworkCacheError = nil
+            await refreshArtworkCacheState()
+            showToast("已清除本地封面缓存", icon: "photo")
+        } catch {
+            artworkCacheError = "清除封面缓存失败：\(error.localizedDescription)"
+        }
     }
 
     private func handleTrackChanged(_ song: Song) async {

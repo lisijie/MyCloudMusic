@@ -112,9 +112,15 @@ final class PreferencesStore {
 
 actor ServiceRouter {
     private var service: (any MusicService)?
+    private var namespace: String?
 
-    func set(_ service: (any MusicService)?) {
+    func set(_ service: (any MusicService)?, namespace: String? = nil) {
         self.service = service
+        self.namespace = namespace
+    }
+
+    func current(namespace: String) -> (any MusicService)? {
+        self.namespace == namespace ? service : nil
     }
 
     func current() -> (any MusicService)? {

@@ -6,6 +6,7 @@ struct ProfileView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var showSignOutConfirm = false
     @State private var showClearCacheConfirm = false
+    @State private var showClearArtworkConfirm = false
     @State private var showAbout = false
 
     var body: some View {
@@ -51,6 +52,14 @@ struct ProfileView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("已播放并缓存在本机的音频会被删除，之后播放需要重新连接 NAS。")
+        }
+        .alert("清除封面缓存？", isPresented: $showClearArtworkConfirm) {
+            Button("清除", role: .destructive) {
+                Task { await model.clearArtworkCache() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("本机保存的歌曲、专辑和歌手封面会被删除。连接 NAS 后会在后台重新下载。")
         }
         .sheet(isPresented: $showAbout) {
             AboutView()
@@ -434,7 +443,7 @@ struct ProfileView: View {
 
     private var cacheSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            sectionLabel("本地歌曲缓存")
+            sectionLabel("本地缓存")
             VStack(spacing: 0) {
                 Menu {
                     ForEach(AudioCacheLimitOption.allCases) { option in
@@ -479,6 +488,62 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("audioCacheSizeMenu")
+
+                divider
+
+                HStack(spacing: 10) {
+                    Image(systemName: model.isCachingArtwork ? "arrow.down.circle" : "photo.on.rectangle")
+                        .font(.system(size: 14))
+                        .foregroundStyle(model.isCachingArtwork ? AppTheme.accent : AppTheme.secondaryText(scheme))
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("离线封面")
+                            .font(.system(size: 14))
+                            .foregroundStyle(AppTheme.primaryText(scheme))
+                        Text(artworkCacheStatusText)
+                            .font(.system(size: 10))
+                            .foregroundStyle(model.artworkCacheError == nil
+                                ? AppTheme.tertiaryText(scheme)
+                                : AppTheme.accent)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    Text(ByteFormatting.fileSize(model.artworkCacheUsedBytes))
+                        .font(.system(size: 11, design: .rounded).monospacedDigit())
+                        .foregroundStyle(AppTheme.accent)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 56)
+
+                divider
+
+                Button {
+                    showClearArtworkConfirm = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "photo.badge.minus")
+                            .font(.system(size: 14))
+                            .foregroundStyle(model.artworkCacheCompleted == 0
+                                ? AppTheme.tertiaryText(scheme)
+                                : AppTheme.accent)
+                            .frame(width: 24)
+                        Text("清除封面缓存")
+                            .font(.system(size: 14))
+                            .foregroundStyle(model.artworkCacheCompleted == 0
+                                ? AppTheme.tertiaryText(scheme)
+                                : AppTheme.primaryText(scheme))
+                        Spacer()
+                        Text("\(model.artworkCacheCompleted) 张")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppTheme.tertiaryText(scheme))
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.artworkCacheCompleted == 0)
+                .accessibilityIdentifier("clearArtworkCache")
 
                 divider
 
@@ -604,6 +669,19 @@ struct ProfileView: View {
 
     private var cacheUsageText: String {
         "\(ByteFormatting.fileSize(model.audioCacheUsedBytes)) / \(ByteFormatting.fileSize(model.audioCacheLimitBytes))"
+    }
+
+    private var artworkCacheStatusText: String {
+        if let error = model.artworkCacheError, !error.isEmpty {
+            return error
+        }
+        if model.isCachingArtwork {
+            return "正在保存 \(model.artworkCacheCompleted)/\(model.artworkCacheTotal) · 失败 \(model.artworkCacheFailures)"
+        }
+        if model.artworkCacheTotal > 0 {
+            return "已保存 \(model.artworkCacheCompleted)/\(model.artworkCacheTotal) · 失败 \(model.artworkCacheFailures)"
+        }
+        return "连接 NAS 后自动保存歌曲、专辑和歌手封面"
     }
 
     private var appVersion: String {

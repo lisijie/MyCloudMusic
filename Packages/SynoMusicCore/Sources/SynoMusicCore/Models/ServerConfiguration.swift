@@ -101,15 +101,19 @@ public struct StreamSource: Sendable, Equatable {
     /// The container actually returned by the server. This differs from the
     /// song's source extension when Audio Station transcodes it.
     public var suggestedFileExtension: String?
+    /// Origin partition for preventing stale playback callbacks from crossing accounts.
+    public var cacheNamespace: String?
 
     public init(
         url: URL,
         headers: [String: String] = [:],
-        suggestedFileExtension: String? = nil
+        suggestedFileExtension: String? = nil,
+        cacheNamespace: String? = nil
     ) {
         self.url = url
         self.headers = headers
         self.suggestedFileExtension = suggestedFileExtension
+        self.cacheNamespace = cacheNamespace
     }
 }
 

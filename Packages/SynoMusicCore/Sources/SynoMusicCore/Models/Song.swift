@@ -5,7 +5,7 @@ import Foundation
 /// Audio Station exposes embedded song art separately from album and artist
 /// images, so callers can preserve the intended fallback order instead of
 /// treating every cover URL as equivalent.
-public enum SongArtworkSource: Equatable, Sendable {
+public enum SongArtworkSource: Codable, Hashable, Sendable {
     case song(id: String)
     case album(name: String, artist: String)
     case artist(name: String)

@@ -57,11 +57,22 @@ final class NowPlayingController {
     }
 
     func clear() {
+        artworkCache.removeAll()
         artworkTask?.cancel()
         artworkTask = nil
         artworkTaskSongID = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
+    }
+
+    /// Drops generated MediaPlayer artwork so a persistent-cache update is
+    /// reflected for the current song without changing playback state.
+    func invalidateArtwork() {
+        artworkTask?.cancel()
+        artworkTask = nil
+        artworkTaskSongID = nil
+        artworkCache.removeAll()
+        refresh()
     }
 
     private func loadArtwork(for song: Song) {

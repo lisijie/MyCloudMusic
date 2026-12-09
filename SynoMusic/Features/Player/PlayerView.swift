@@ -16,6 +16,7 @@ struct PlayerView: View {
 
     @State private var showLyrics = false
     @State private var artwork: UIImage?
+    @State private var artworkSongID: String?
     @State private var isScrubbing = false
     @State private var scrubFraction: Double = 0
     @State private var trackTransitionDirection: CGFloat = 1
@@ -116,7 +117,7 @@ struct PlayerView: View {
             QueueView()
                 .environment(model)
         }
-        .task(id: model.player.currentSong?.id) {
+        .task(id: "\(model.player.currentSong?.id ?? "")#\(model.artworkRevision)") {
             await loadArtwork()
         }
         .onChange(of: model.player.currentSong?.id) { _, _ in
@@ -592,11 +593,16 @@ struct PlayerView: View {
     private func loadArtwork() async {
         guard let song = model.player.currentSong else {
             artwork = nil
+            artworkSongID = nil
             return
         }
-        artwork = nil
-        guard let url = await model.coverURL(for: song) else { return }
-        artwork = await CoverImageCache.shared.image(for: url)
+        if artworkSongID != song.id {
+            artwork = nil
+            artworkSongID = song.id
+        }
+        let candidate = await model.artworkImage(for: song)
+        guard !Task.isCancelled else { return }
+        artwork = candidate
     }
 }
 

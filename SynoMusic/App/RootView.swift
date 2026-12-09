@@ -12,6 +12,7 @@ enum Route: Hashable {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var moduleResetIDs: [AppModel.Tab: UUID] = [:]
 
@@ -56,6 +57,9 @@ struct RootView: View {
         }
         .task {
             await model.bootstrap()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.refreshArtworkIfNeeded() }
         }
         .onChange(of: model.player.currentSong?.id) { _, _ in
             model.playerDidChange()

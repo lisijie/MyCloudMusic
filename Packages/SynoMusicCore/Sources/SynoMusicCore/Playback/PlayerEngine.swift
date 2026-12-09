@@ -52,6 +52,9 @@ public final class PlayerEngine {
 
     private let player = AVPlayer()
     private let resolveSource: @Sendable (Song) async throws -> StreamSource
+    private let recoverLocalSource: (@Sendable (Song, StreamSource) async throws -> StreamSource)?
+    private var activeSource: StreamSource?
+    private var retriedLocalSource = false
     private var loadTask: Task<Void, Never>?
     private var timeObserver: Any?
     private var itemStatusObservation: NSKeyValueObservation?
@@ -61,8 +64,12 @@ public final class PlayerEngine {
     private var routeChangeObserver: NSObjectProtocol?
     private var hasRecordedCurrentTrack = false
 
-    public init(resolveSource: @escaping @Sendable (Song) async throws -> StreamSource) {
+    public init(
+        resolveSource: @escaping @Sendable (Song) async throws -> StreamSource,
+        recoverLocalSource: (@Sendable (Song, StreamSource) async throws -> StreamSource)? = nil
+    ) {
         self.resolveSource = resolveSource
+        self.recoverLocalSource = recoverLocalSource
         player.volume = Float(volume)
         player.automaticallyWaitsToMinimizeStalling = true
         // The engine lives for the lifetime of the app; the AVPlayer owns the
@@ -230,6 +237,8 @@ public final class PlayerEngine {
     private func load(_ song: Song, autoPlay: Bool) {
         loadTask?.cancel()
         detachItem()
+        activeSource = nil
+        retriedLocalSource = false
         status = .loading
         currentTime = 0
         duration = song.duration
@@ -262,6 +271,7 @@ public final class PlayerEngine {
     }
 
     private func install(source: StreamSource, song: Song) {
+        activeSource = source
         let asset: AVURLAsset
         if source.headers.isEmpty {
             asset = AVURLAsset(url: source.url)
@@ -277,10 +287,38 @@ public final class PlayerEngine {
         duration = song.duration
     }
 
+    private func retryLocalSource(
+        song: Song,
+        source: StreamSource,
+        recover: @escaping @Sendable (Song, StreamSource) async throws -> StreamSource
+    ) {
+        retriedLocalSource = true
+        let autoPlay = status == .playing || status == .loading
+        status = .loading
+        isBuffering = true
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let replacement = try await recover(song, source)
+                try Task.checkCancellation()
+                self.onSourceResolved?(song, replacement)
+                self.install(source: replacement, song: song)
+                if autoPlay { self.resume() } else { self.status = .paused }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.isBuffering = false
+                self.status = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     private func observe(item: AVPlayerItem) {
         itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, self.player.currentItem === item else { return }
                 switch item.status {
                 case .readyToPlay:
                     self.isBuffering = false
@@ -288,8 +326,14 @@ public final class PlayerEngine {
                         self.duration = item.duration.seconds
                     }
                 case .failed:
-                    self.isBuffering = false
-                    self.status = .failed(item.error?.localizedDescription ?? "无法播放这首歌曲")
+                    if let source = self.activeSource, source.url.isFileURL,
+                       source.cacheNamespace != nil, !self.retriedLocalSource,
+                       let recover = self.recoverLocalSource, let song = self.currentSong {
+                        self.retryLocalSource(song: song, source: source, recover: recover)
+                    } else {
+                        self.isBuffering = false
+                        self.status = .failed(item.error?.localizedDescription ?? "无法播放这首歌曲")
+                    }
                 case .unknown:
                     break
                 @unknown default:

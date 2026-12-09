@@ -111,6 +111,7 @@ struct ArtistAvatar: View {
     var cornerRadius: CGFloat?
     @Environment(AppModel.self) private var model
     @State private var artistImage: UIImage?
+    @State private var loadedArtistID: String?
 
     var body: some View {
         Group {
@@ -118,8 +119,6 @@ struct ArtistAvatar: View {
                 Image(uiImage: artistImage)
                     .resizable()
                     .scaledToFill()
-            } else if let song = coverSong {
-                SongLeadingArtwork(song: song, cornerRadius: size / 2)
             } else {
                 StaticArtwork(
                     seed: StableHash.seed(artist.name),
@@ -133,20 +132,15 @@ struct ArtistAvatar: View {
         .overlay(
             Circle().strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
         )
-        .task(id: artist.id) {
-            artistImage = nil
-            guard let url = await model.artistPhotoURL(for: artist),
-                  let image = await CoverImageCache.shared.image(for: url) else { return }
+        .task(id: "\(artist.id)#\(model.artworkRevision)") {
+            if loadedArtistID != artist.id {
+                artistImage = nil
+                loadedArtistID = artist.id
+            }
+            let image = await model.artistImage(for: artist)
             guard !Task.isCancelled else { return }
             artistImage = image
         }
-    }
-
-    private var coverSong: Song? {
-        if let id = artist.coverSongID, let song = model.song(id: id) {
-            return song
-        }
-        return model.artistSongs(artist).first
     }
 }
 

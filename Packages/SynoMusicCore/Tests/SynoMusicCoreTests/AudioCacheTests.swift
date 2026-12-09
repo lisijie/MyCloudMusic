@@ -129,6 +129,117 @@ final class AudioCacheTests: XCTestCase {
         XCTAssertTrue(snapshot.entries.isEmpty)
     }
 
+    func testNamespacesIsolateSongsWithTheSameIdentity() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 100, namespace: "nas-a/account/shared")
+        let song = makeSong(id: "same-id")
+        let first = try await cache.store(song: song, source: remoteSource(for: song))
+        XCTAssertNotNil(first)
+
+        await cache.setNamespace("nas-b/account/shared")
+        let otherNamespaceSource = await cache.cachedSource(for: song)
+        let otherNamespaceSnapshot = try await cache.snapshot()
+        XCTAssertNil(otherNamespaceSource)
+        XCTAssertTrue(otherNamespaceSnapshot.entries.isEmpty)
+
+        await cache.setNamespace("nas-a/account/shared")
+        let restoredSource = await cache.cachedSource(for: song)
+        XCTAssertEqual(restoredSource?.url, first?.url)
+    }
+
+    func testNamespacePersistsAcrossCacheInstances() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+
+        let song = makeSong(id: "persisted")
+        let first = environment.makeCache(maxBytes: 100, namespace: "server/account/personal")
+        _ = try await first.store(song: song, source: remoteSource(for: song))
+
+        let matching = environment.makeCache(maxBytes: 100, namespace: "server/account/personal")
+        let other = environment.makeCache(maxBytes: 100, namespace: "server/account/shared")
+        let matchingSource = await matching.cachedSource(for: song)
+        let otherSource = await other.cachedSource(for: song)
+        XCTAssertNotNil(matchingSource)
+        XCTAssertNil(otherSource)
+    }
+
+    func testRejectsAndRemovesTruncatedCachedAudio() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 100)
+        let song = makeSong(id: "truncated")
+        let stored = try await cache.store(song: song, source: remoteSource(for: song))
+        try Data([1]).write(to: XCTUnwrap(stored?.url))
+
+        let cachedSource = await cache.cachedSource(for: song)
+        let snapshot = try await cache.snapshot()
+        XCTAssertNil(cachedSource)
+        XCTAssertTrue(snapshot.entries.isEmpty)
+    }
+
+    func testLocalHitDoesNotInvokeRemoteResolver() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+        let cache = environment.makeCache(maxBytes: 100)
+        let song = makeSong(id: "offline")
+        let stored = try await cache.store(song: song, source: remoteSource(for: song))
+        let resolved = try await cache.resolveSource(for: song) { _ in
+            XCTFail("Local playback must not connect to the NAS")
+            throw URLError(.notConnectedToInternet)
+        }
+        XCTAssertEqual(resolved.url, stored?.url)
+    }
+
+    func testInvalidatedLocalSourceFallsBackToRemote() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+        let cache = environment.makeCache(maxBytes: 100)
+        let song = makeSong(id: "decoder-failure")
+        let remote = remoteSource(for: song)
+        _ = try await cache.store(song: song, source: remote)
+        let cached = await cache.cachedSource(for: song)
+        try await cache.invalidate(song: song, source: XCTUnwrap(cached))
+        let requested = expectation(description: "Remote resolver called on cache miss")
+        let resolved = try await cache.resolveSource(for: song) { _ in
+            requested.fulfill()
+            return remote
+        }
+        XCTAssertEqual(resolved.url, remote.url)
+        await fulfillment(of: [requested], timeout: 1)
+    }
+
+    func testRemoteResolutionCannotCrossNamespaceSwitch() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+        let cache = environment.makeCache(maxBytes: 100, namespace: "first")
+        let song = makeSong(id: "same")
+        let remote = remoteSource(for: song)
+        do {
+            _ = try await cache.resolveSource(for: song) { _ in
+                await cache.setNamespace("second")
+                return remote
+            }
+            XCTFail("An old account's remote response must be rejected")
+        } catch is CancellationError {} catch { XCTFail("Unexpected error: \(error)") }
+    }
+
+    func testDelayedStoreCallbackCannotWriteIntoAnotherAccount() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 16)
+        defer { environment.cleanup() }
+        let cache = environment.makeCache(maxBytes: 100, namespace: "first")
+        let song = makeSong(id: "same")
+        let remote = remoteSource(for: song)
+        let source = try await cache.resolveSource(for: song) { _ in remote }
+        await cache.setNamespace("second")
+        let stored = try await cache.store(song: song, source: source)
+        XCTAssertNil(stored)
+        let snapshot = try await cache.snapshot()
+        XCTAssertTrue(snapshot.entries.isEmpty)
+    }
+
     private func makeSong(id: String) -> Song {
         Song(
             id: id,
@@ -181,13 +292,14 @@ private struct CacheTestEnvironment {
         try FileManager.default.createDirectory(at: sourcesDirectory, withIntermediateDirectories: true)
     }
 
-    func makeCache(maxBytes: Int64) -> AudioCache {
+    func makeCache(maxBytes: Int64, namespace: String = "default") -> AudioCache {
         let clock = clock
         let sourcesDirectory = sourcesDirectory
         let payload = payload
         return AudioCache(
             directory: cacheDirectory,
             maxBytes: maxBytes,
+            namespace: namespace,
             downloader: { request in
                 XCTAssertEqual(request.value(forHTTPHeaderField: "X-Test"), "yes")
                 let file = sourcesDirectory.appendingPathComponent(UUID().uuidString)

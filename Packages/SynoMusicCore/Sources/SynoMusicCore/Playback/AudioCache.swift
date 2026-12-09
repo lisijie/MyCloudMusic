@@ -59,16 +59,18 @@ public actor AudioCache {
     private static let metadataExtension = "json"
     private static let temporaryPrefix = ".download-"
 
-    private let directory: URL
+    private let rootDirectory: URL
     private let downloader: Downloader
     private let clock: @Sendable () -> Date
     private var limitBytes: Int64
+    private var namespace: String
     private var generation = 0
     private var downloads: [String: Task<StoredAudio?, Error>] = [:]
 
     public init(
         directory: URL? = nil,
         maxBytes: Int64 = AudioCache.defaultLimitBytes,
+        namespace: String = "default",
         downloader: Downloader? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -79,12 +81,25 @@ public actor AudioCache {
                 .appendingPathComponent("AudioCache", isDirectory: true)
             ?? fileManager.temporaryDirectory.appendingPathComponent("SynoMusicAudioCache", isDirectory: true)
 
-        self.directory = cacheDirectory
+        self.rootDirectory = cacheDirectory
         self.limitBytes = max(0, maxBytes)
+        self.namespace = Self.normalizedNamespace(namespace)
         self.clock = now
         self.downloader = downloader ?? { request in
             try await URLSession.shared.download(for: request)
         }
+    }
+
+    /// Selects the server/account/library cache partition. Existing downloads
+    /// are cancelled so a response from the previous account cannot be stored
+    /// in the newly selected partition.
+    public func setNamespace(_ namespace: String) {
+        let namespace = Self.normalizedNamespace(namespace)
+        guard namespace != self.namespace else { return }
+        generation += 1
+        downloads.values.forEach { $0.cancel() }
+        downloads.removeAll()
+        self.namespace = namespace
     }
 
     /// Returns a local AVPlayer source and refreshes this entry's LRU timestamp.
@@ -93,42 +108,78 @@ public actor AudioCache {
         let extensionName = entry.url.pathExtension.lowercased()
         if song.requiresServerTranscoding,
            ["ape", "wma", "wv", "dsf", "dff"].contains(extensionName) {
-            try? removeAudio(named: entry.url.lastPathComponent)
-            try? removeMetadata(key: Self.cacheKey(for: song))
+            try? removeAudio(named: entry.url.lastPathComponent, in: directory)
+            try? removeMetadata(key: Self.cacheKey(for: song), in: directory)
             return nil
         }
         return StreamSource(
             url: entry.url,
-            suggestedFileExtension: extensionName.isEmpty ? nil : extensionName
+            suggestedFileExtension: extensionName.isEmpty ? nil : extensionName,
+            cacheNamespace: namespace
         )
+    }
+
+    public func currentNamespace() -> String { namespace }
+
+    /// A cache hit never evaluates the remote resolver (including authentication).
+    public func resolveSource(
+        for song: Song,
+        expectedNamespace: String? = nil,
+        remote: @Sendable (Song) async throws -> StreamSource
+    ) async throws -> StreamSource {
+        if let expectedNamespace, expectedNamespace != namespace { throw CancellationError() }
+        if let source = cachedSource(for: song) { return source }
+        let expectedGeneration = generation
+        let expectedNamespace = namespace
+        var source = try await remote(song)
+        try Task.checkCancellation()
+        guard generation == expectedGeneration, namespace == expectedNamespace else {
+            throw CancellationError()
+        }
+        source.cacheNamespace = expectedNamespace
+        return source
+    }
+
+    /// A decoder failure invalidates only the exact local file that failed.
+    public func invalidate(song: Song, source: StreamSource) throws {
+        guard source.cacheNamespace == namespace, source.url.isFileURL,
+              source.url.deletingLastPathComponent() == directory else { throw CancellationError() }
+        try? FileManager.default.removeItem(at: source.url)
+        try? removeMetadata(key: Self.cacheKey(for: song), in: directory)
     }
 
     /// Downloads and stores a remote audio source. Local sources are ignored.
     /// Concurrent requests for the same song share one download.
     @discardableResult
     public func store(song: Song, source: StreamSource) async throws -> StoredAudio? {
-        guard !source.url.isFileURL, limitBytes > 0 else { return nil }
+        guard !source.url.isFileURL, limitBytes > 0,
+              source.cacheNamespace == nil || source.cacheNamespace == namespace else { return nil }
 
         let key = Self.cacheKey(for: song)
+        let downloadKey = "\(namespace):\(key)"
         if let existing = try? cachedEntry(for: song, touch: true) {
             return existing
         }
-        if let download = downloads[key] {
+        if let download = downloads[downloadKey] {
             return try await download.value
         }
 
         let currentGeneration = generation
+        let targetDirectory = directory
         let download = Task {
             try await self.downloadAndStore(
                 song: song,
                 source: source,
                 key: key,
+                directory: targetDirectory,
                 generation: currentGeneration
             )
         }
-        downloads[key] = download
+        downloads[downloadKey] = download
 
-        defer { downloads[key] = nil }
+        defer {
+            if generation == currentGeneration { downloads[downloadKey] = nil }
+        }
         return try await download.value
     }
 
@@ -136,9 +187,10 @@ public actor AudioCache {
         song: Song,
         source: StreamSource,
         key: String,
+        directory: URL,
         generation expectedGeneration: Int
     ) async throws -> StoredAudio? {
-        if let existing = try? cachedEntry(for: song, touch: true) {
+        if let existing = try? cachedEntry(for: song, in: directory, touch: true) {
             return existing
         }
 
@@ -147,20 +199,21 @@ public actor AudioCache {
             downloader: downloader
         )
         defer { try? FileManager.default.removeItem(at: prepared.url) }
-        guard generation == expectedGeneration else { return nil }
+        try Task.checkCancellation()
+        guard generation == expectedGeneration, directory == self.directory else { return nil }
 
         let byteCount = Int64((try? prepared.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         guard byteCount > 0, byteCount <= limitBytes else { return nil }
 
-        try ensureDirectory()
+        try ensureDirectory(directory)
         // A changed title/artist/duration produces a new cache key. Remove the
         // previous copy so one song never appears twice in the cache list.
-        for previous in try loadEntries() where previous.song.id == song.id {
+        for previous in try loadEntries(in: directory) where previous.song.id == song.id {
             try? FileManager.default.removeItem(at: previous.url)
-            try? removeMetadata(key: Self.cacheKey(for: previous.song))
+            try? removeMetadata(key: Self.cacheKey(for: previous.song), in: directory)
         }
-        if let previous = try? readMetadata(key: key) {
-            try? removeAudio(named: previous.audioFileName)
+        if let previous = try? readMetadata(key: key, in: directory) {
+            try? removeAudio(named: previous.audioFileName, in: directory)
         }
 
         let extensionName = Self.audioExtension(
@@ -182,14 +235,14 @@ public actor AudioCache {
         }
         try FileManager.default.moveItem(at: prepared.url, to: audioURL)
         do {
-            try writeMetadata(metadata, key: key)
+            try writeMetadata(metadata, key: key, in: directory)
         } catch {
             try? FileManager.default.removeItem(at: audioURL)
             throw error
         }
 
-        try evictIfNeeded(protecting: audioFileName)
-        return entry(from: metadata)
+        try evictIfNeeded(in: directory, protecting: audioFileName)
+        return entry(from: metadata, in: directory)
     }
 
     public func setLimit(_ bytes: Int64) throws {
@@ -210,6 +263,8 @@ public actor AudioCache {
 
     public func clear() throws {
         generation += 1
+        downloads.values.forEach { $0.cancel() }
+        downloads.removeAll()
         guard FileManager.default.fileExists(atPath: directory.path) else { return }
         let contents = try FileManager.default.contentsOfDirectory(
             at: directory,
@@ -223,21 +278,30 @@ public actor AudioCache {
     // MARK: - Storage
 
     private func cachedEntry(for song: Song, touch: Bool) throws -> StoredAudio? {
+        try cachedEntry(for: song, in: directory, touch: touch)
+    }
+
+    private func cachedEntry(for song: Song, in directory: URL, touch: Bool) throws -> StoredAudio? {
         let key = Self.cacheKey(for: song)
-        guard var metadata = try? readMetadata(key: key) else { return nil }
+        guard var metadata = try? readMetadata(key: key, in: directory) else { return nil }
         let audioURL = directory.appendingPathComponent(metadata.audioFileName)
-        guard FileManager.default.fileExists(atPath: audioURL.path) else {
-            try? removeMetadata(key: key)
+        let fileSize = try? audioURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard fileSize?.isRegularFile == true,
+              let size = fileSize?.fileSize,
+              size > 0,
+              Int64(size) == metadata.byteCount else {
+            try? FileManager.default.removeItem(at: audioURL)
+            try? removeMetadata(key: key, in: directory)
             return nil
         }
         if touch {
             metadata.lastAccessedAt = clock()
-            try? writeMetadata(metadata, key: key)
+            try? writeMetadata(metadata, key: key, in: directory)
         }
-        return entry(from: metadata)
+        return entry(from: metadata, in: directory)
     }
 
-    private func entry(from metadata: Metadata) -> StoredAudio {
+    private func entry(from metadata: Metadata, in directory: URL) -> StoredAudio {
         StoredAudio(
             song: metadata.song,
             byteCount: metadata.byteCount,
@@ -248,6 +312,10 @@ public actor AudioCache {
     }
 
     private func loadEntries() throws -> [StoredAudio] {
+        try loadEntries(in: directory)
+    }
+
+    private func loadEntries(in directory: URL) throws -> [StoredAudio] {
         guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
         let keys: Set<URLResourceKey> = [.isRegularFileKey]
         let files = try FileManager.default.contentsOfDirectory(
@@ -260,13 +328,18 @@ public actor AudioCache {
             .filter { $0.pathExtension.lowercased() == Self.metadataExtension }
             .compactMap { url -> StoredAudio? in
                 let key = url.deletingPathExtension().lastPathComponent
-                guard let metadata = try? readMetadata(key: key) else { return nil }
+                guard let metadata = try? readMetadata(key: key, in: directory) else { return nil }
                 let audioURL = directory.appendingPathComponent(metadata.audioFileName)
-                guard FileManager.default.fileExists(atPath: audioURL.path) else {
-                    try? removeMetadata(key: key)
+                let fileSize = try? audioURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard fileSize?.isRegularFile == true,
+                      let size = fileSize?.fileSize,
+                      size > 0,
+                      Int64(size) == metadata.byteCount else {
+                    try? FileManager.default.removeItem(at: audioURL)
+                    try? removeMetadata(key: key, in: directory)
                     return nil
                 }
-                return entry(from: metadata)
+                return entry(from: metadata, in: directory)
             }
             .sorted {
                 if $0.lastAccessedAt != $1.lastAccessedAt {
@@ -279,7 +352,11 @@ public actor AudioCache {
     }
 
     private func evictIfNeeded(protecting protectedFileName: String? = nil) throws {
-        let entries = try loadEntries()
+        try evictIfNeeded(in: directory, protecting: protectedFileName)
+    }
+
+    private func evictIfNeeded(in directory: URL, protecting protectedFileName: String? = nil) throws {
+        let entries = try loadEntries(in: directory)
         var total = entries.reduce(Int64(0)) { $0 + $1.byteCount }
         guard total > limitBytes else { return }
 
@@ -294,7 +371,7 @@ public actor AudioCache {
 
         for entry in candidates where total > limitBytes {
             try? FileManager.default.removeItem(at: entry.url)
-            try? removeMetadata(key: Self.cacheKey(for: entry.song))
+            try? removeMetadata(key: Self.cacheKey(for: entry.song), in: directory)
             total -= entry.byteCount
         }
     }
@@ -312,7 +389,7 @@ public actor AudioCache {
             switch file.pathExtension.lowercased() {
             case Self.metadataExtension:
                 let key = file.deletingPathExtension().lastPathComponent
-                guard let metadata = try? readMetadata(key: key) else {
+                guard let metadata = try? readMetadata(key: key, in: directory) else {
                     try? FileManager.default.removeItem(at: file)
                     continue
                 }
@@ -330,29 +407,29 @@ public actor AudioCache {
         }
     }
 
-    private func ensureDirectory() throws {
+    private func ensureDirectory(_ directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    private func metadataURL(key: String) -> URL {
+    private func metadataURL(key: String, in directory: URL) -> URL {
         directory.appendingPathComponent("\(key).\(Self.metadataExtension)")
     }
 
-    private func readMetadata(key: String) throws -> Metadata {
-        let data = try Data(contentsOf: metadataURL(key: key))
+    private func readMetadata(key: String, in directory: URL) throws -> Metadata {
+        let data = try Data(contentsOf: metadataURL(key: key, in: directory))
         return try JSONDecoder().decode(Metadata.self, from: data)
     }
 
-    private func writeMetadata(_ metadata: Metadata, key: String) throws {
+    private func writeMetadata(_ metadata: Metadata, key: String, in directory: URL) throws {
         let data = try JSONEncoder().encode(metadata)
-        try data.write(to: metadataURL(key: key), options: .atomic)
+        try data.write(to: metadataURL(key: key, in: directory), options: .atomic)
     }
 
-    private func removeMetadata(key: String) throws {
-        try FileManager.default.removeItem(at: metadataURL(key: key))
+    private func removeMetadata(key: String, in directory: URL) throws {
+        try FileManager.default.removeItem(at: metadataURL(key: key, in: directory))
     }
 
-    private func removeAudio(named fileName: String) throws {
+    private func removeAudio(named fileName: String, in directory: URL) throws {
         try FileManager.default.removeItem(at: directory.appendingPathComponent(fileName))
     }
 
@@ -394,6 +471,21 @@ public actor AudioCache {
             String(format: "%.3f", song.duration)
         ].joined(separator: "\u{1F}")
         return SHA256.hash(data: Data(identity.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    private var directory: URL {
+        rootDirectory.appendingPathComponent(Self.namespaceKey(namespace), isDirectory: true)
+    }
+
+    private static func normalizedNamespace(_ value: String) -> String {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? "default" : value
+    }
+
+    private static func namespaceKey(_ namespace: String) -> String {
+        SHA256.hash(data: Data(namespace.utf8))
             .map { String(format: "%02x", $0) }
             .joined()
     }

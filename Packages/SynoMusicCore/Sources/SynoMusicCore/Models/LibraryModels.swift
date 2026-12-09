@@ -135,6 +135,17 @@ public struct MusicLibrary: Codable, Sendable, Equatable {
     public var artists: [Artist] { LibraryIndex.artists(from: songs) }
     public var genres: [String] { LibraryIndex.genres(from: songs) }
 
+    /// Complete, stable-order manifest, including artwork never opened in the UI.
+    public var artworkSources: [SongArtworkSource] {
+        var seen = Set<SongArtworkSource>()
+        let candidates = songs.flatMap(\.artworkSources)
+            + artists.map { SongArtworkSource.artist(name: $0.name) }
+            + albums.map { SongArtworkSource.album(name: $0.name, artist: $0.artist) }
+            + playlists.compactMap(\.coverSongID).map { SongArtworkSource.song(id: $0) }
+        return candidates.filter { seen.insert($0).inserted }
+    }
+
+
     public func songs(inAlbum album: Album) -> [Song] {
         songs.filter { $0.albumKey == album.id }
             .sorted { lhs, rhs in

@@ -185,6 +185,7 @@ struct SongArtwork: View {
 
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
+    @State private var loadedSongID: String?
 
     var body: some View {
         ArtworkTile(
@@ -194,10 +195,14 @@ struct SongArtwork: View {
             cornerRadius: cornerRadius,
             showsTitle: showsTitle
         )
-        .task(id: song.id) {
-            image = nil
-            guard let url = await model.coverURL(for: song) else { return }
-            image = await CoverImageCache.shared.image(for: url)
+        .task(id: "\(song.id)#\(model.artworkRevision)") {
+            if loadedSongID != song.id {
+                image = nil
+                loadedSongID = song.id
+            }
+            let candidate = await model.artworkImage(for: song)
+            guard !Task.isCancelled else { return }
+            image = candidate
         }
     }
 }
@@ -210,6 +215,7 @@ struct SongLeadingArtwork: View {
 
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
+    @State private var loadedSongID: String?
 
     var body: some View {
         ArtworkTile(
@@ -236,17 +242,14 @@ struct SongLeadingArtwork: View {
             }
         }
         .accessibilityHidden(true)
-        .task(id: song.id) {
-            image = nil
-            let urls = await model.artistArtworkURLs(for: song)
-            for url in urls {
-                guard !Task.isCancelled else { return }
-                if let candidate = await CoverImageCache.shared.image(for: url) {
-                    guard !Task.isCancelled else { return }
-                    image = candidate
-                    return
-                }
+        .task(id: "\(song.id)#\(model.artworkRevision)") {
+            if loadedSongID != song.id {
+                image = nil
+                loadedSongID = song.id
             }
+            let candidate = await model.artworkImage(for: song)
+            guard !Task.isCancelled else { return }
+            image = candidate
         }
     }
 }
@@ -258,36 +261,6 @@ struct StaticArtwork: View {
 
     var body: some View {
         ArtworkTile(seed: seed, title: title, image: nil, cornerRadius: cornerRadius)
-    }
-}
-
-@MainActor
-final class CoverImageCache {
-    static let shared = CoverImageCache()
-
-    private let cache = NSCache<NSURL, UIImage>()
-    private let session: URLSession
-
-    private init() {
-        cache.countLimit = 300
-        let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = 20
-        configuration.requestCachePolicy = .returnCacheDataElseLoad
-        configuration.urlCache = URLCache(memoryCapacity: 30 * 1024 * 1024, diskCapacity: 150 * 1024 * 1024)
-        session = URLSession(configuration: configuration)
-    }
-
-    func image(for url: URL) async -> UIImage? {
-        if let cached = cache.object(forKey: url as NSURL) { return cached }
-        do {
-            let (data, response) = try await session.data(from: url)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let image = UIImage(data: data) else { return nil }
-            cache.setObject(image, forKey: url as NSURL)
-            return image
-        } catch {
-            return nil
-        }
     }
 }
 
