@@ -15,7 +15,7 @@ struct PlaylistsView: View {
     ]
 
     private var playlists: [Playlist] {
-        model.localPlaylists + model.library.playlists
+        model.playlists
     }
 
     var body: some View {
@@ -25,7 +25,11 @@ struct PlaylistsView: View {
                 shortcuts
                 playlistSection
 
-                Text("自建歌单保存在本机；群晖歌单随 Audio Station 同步。")
+                Text(model.connection.isDemo
+                    ? "演示歌单仅保存在本机。"
+                    : model.playlistsAreLocalOnly
+                        ? "当前账号没有歌单写入权限，自建歌单仅保存在本机。权限变更后可下拉刷新重试。"
+                        : "自建歌单会在账号有权限时同步到群晖；同步失败可下拉刷新重试。")
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
                     .padding(.top, 2)
@@ -63,7 +67,9 @@ struct PlaylistsView: View {
                 pendingDeletion = nil
             }
         } message: {
-            Text("只会删除本机的歌单，曲库和 NAS 中的歌曲不会受影响。")
+            Text(model.connection.isDemo
+                ? "只会删除演示歌单，歌曲不会受影响。"
+                : "有写入权限时，删除会同步到群晖；无权限时仅删除本机副本。歌曲文件不会受影响。")
         }
     }
 

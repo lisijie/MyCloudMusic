@@ -140,6 +140,165 @@ final class MusicDatabaseTests: XCTestCase {
         XCTAssertTrue(remainingPlaylists.isEmpty)
     }
 
+    func testBulkPlaylistCreationPreservesSongOrderAndDeduplicates() async throws {
+        let database = try makeDatabase()
+        let playlist = try await database.createLocalPlaylist(
+            named: "整张专辑",
+            songs: [song("2"), song("1"), song("2")],
+            scope: .live,
+            namespace: "nas-a"
+        )
+
+        XCTAssertEqual(playlist.songCount, 2)
+        XCTAssertEqual(playlist.coverSongID, "2")
+        let songs = try await database.localPlaylistSongs(playlistID: playlist.id, scope: .live)
+        XCTAssertEqual(songs.map(\.id), ["2", "1"])
+    }
+
+    func testLocalPlaylistSyncCreatesOnceAndStaysOnOwningServer() async throws {
+        let database = try makeDatabase()
+        _ = try await database.createLocalPlaylist(
+            named: "夜跑",
+            songs: [song("2"), song("1")],
+            scope: .live,
+            namespace: "nas-a"
+        )
+        let first = PlaylistSyncService()
+
+        let ids = try await database.synchronizeLocalPlaylists(
+            using: first, scope: .live, namespace: "nas-a"
+        )
+        _ = try await database.synchronizeLocalPlaylists(
+            using: first, scope: .live, namespace: "nas-a"
+        )
+        XCTAssertEqual(ids, ["remote-1"])
+        let firstCreateCount = await first.createCount()
+        let firstSongIDs = await first.lastSongIDs()
+        XCTAssertEqual(firstCreateCount, 1)
+        XCTAssertEqual(firstSongIDs, ["2", "1"])
+
+        let other = PlaylistSyncService()
+        let otherIDs = try await database.synchronizeLocalPlaylists(
+            using: other, scope: .live, namespace: "nas-b"
+        )
+        XCTAssertTrue(otherIDs.isEmpty)
+        let otherCreateCount = await other.createCount()
+        XCTAssertEqual(otherCreateCount, 0)
+    }
+
+    func testPlaylistUpdateFailureRetriesWithoutCreatingDuplicate() async throws {
+        let database = try makeDatabase()
+        let playlist = try await database.createLocalPlaylist(
+            named: "夜跑", songs: [song("1")], scope: .live, namespace: "nas-a"
+        )
+        let service = PlaylistSyncService()
+        _ = try await database.synchronizeLocalPlaylists(
+            using: service, scope: .live, namespace: "nas-a"
+        )
+        _ = try await database.addSong(song("2"), toLocalPlaylist: playlist.id, scope: .live)
+        await service.failNextReplace()
+
+        do {
+            _ = try await database.synchronizeLocalPlaylists(
+                using: service, scope: .live, namespace: "nas-a"
+            )
+            XCTFail("Expected a transient update failure")
+        } catch PlaylistSyncTestError.transient {}
+
+        _ = try await database.synchronizeLocalPlaylists(
+            using: service, scope: .live, namespace: "nas-a"
+        )
+        let createCount = await service.createCount()
+        let songIDs = await service.lastSongIDs()
+        let replaceCount = await service.replaceCount()
+        XCTAssertEqual(createCount, 1)
+        XCTAssertEqual(songIDs, ["1", "2"])
+        XCTAssertGreaterThanOrEqual(replaceCount, 3)
+    }
+
+    func testPlaylistDeleteFailureRetainsTombstoneAndRetries() async throws {
+        let database = try makeDatabase()
+        let playlist = try await database.createLocalPlaylist(
+            named: "临时歌单", songs: [song("1")], scope: .live, namespace: "nas-a"
+        )
+        let service = PlaylistSyncService()
+        _ = try await database.synchronizeLocalPlaylists(
+            using: service, scope: .live, namespace: "nas-a"
+        )
+        try await database.deleteLocalPlaylist(id: playlist.id, scope: .live)
+        await service.failNextDelete()
+
+        do {
+            _ = try await database.synchronizeLocalPlaylists(
+                using: service, scope: .live, namespace: "nas-a"
+            )
+            XCTFail("Expected a transient delete failure")
+        } catch PlaylistSyncTestError.transient {}
+        let remoteIDs = try await database.localPlaylistRemoteIDs(scope: .live, namespace: "nas-a")
+        XCTAssertEqual(remoteIDs, ["remote-1"])
+
+        _ = try await database.synchronizeLocalPlaylists(
+            using: service, scope: .live, namespace: "nas-a"
+        )
+        let deleteCount = await service.deleteCount()
+        XCTAssertEqual(deleteCount, 2)
+    }
+
+    func testPermissionDenialKeepsLocalSongsAndCanRetryAfterPermissionGranted() async throws {
+        let database = try makeDatabase()
+        let playlist = try await database.createLocalPlaylist(
+            named: "仅本机", songs: [song("1"), song("2")], scope: .live, namespace: "nas-a"
+        )
+        let service = PlaylistSyncService()
+        await service.setPermissionDenied(true)
+        do {
+            _ = try await database.synchronizeLocalPlaylists(using: service, scope: .live, namespace: "nas-a")
+            XCTFail("Expected permission denial")
+        } catch SynologyError.playlistWritePermissionDenied {}
+        let reopened = try makeDatabase()
+        let localSongs = try await reopened.localPlaylistSongs(playlistID: playlist.id, scope: .live)
+        XCTAssertEqual(localSongs.map(\.id), ["1", "2"])
+        let remoteIDs = try await reopened.localPlaylistRemoteIDs(scope: .live, namespace: "nas-a")
+        XCTAssertTrue(remoteIDs.isEmpty)
+        await service.setPermissionDenied(false)
+        _ = try await reopened.synchronizeLocalPlaylists(using: service, scope: .live, namespace: "nas-a")
+        let uploaded = await service.lastSongIDs()
+        XCTAssertEqual(uploaded, ["1", "2"])
+    }
+
+    func testInitialSongUploadFailurePersistsRemoteIdentityForRetry() async throws {
+        let database = try makeDatabase()
+        _ = try await database.createLocalPlaylist(
+            named: "重试", songs: [song("1")], scope: .live, namespace: "nas-a"
+        )
+        let service = PlaylistSyncService()
+        await service.failNextReplace()
+        do {
+            _ = try await database.synchronizeLocalPlaylists(using: service, scope: .live, namespace: "nas-a")
+            XCTFail("Expected upload failure")
+        } catch PlaylistSyncTestError.transient {}
+        let reopened = try makeDatabase()
+        _ = try await reopened.synchronizeLocalPlaylists(using: service, scope: .live, namespace: "nas-a")
+        let creates = await service.createCount()
+        let renames = await service.renameCount()
+        let uploaded = await service.lastSongIDs()
+        XCTAssertEqual(creates, 1)
+        XCTAssertEqual(renames, 0)
+        XCTAssertEqual(uploaded, ["1"])
+    }
+
+    func testDemoPlaylistsNeverSync() async throws {
+        let database = try makeDatabase()
+        _ = try await database.createLocalPlaylist(named: "演示", songs: [song("1")], scope: .demo)
+        let service = PlaylistSyncService()
+        let ids = try await database.synchronizeLocalPlaylists(
+            using: service, scope: .demo, namespace: "nas-a"
+        )
+        XCTAssertTrue(ids.isEmpty)
+        let createCount = await service.createCount()
+        XCTAssertEqual(createCount, 0)
+    }
+
     func testDemoSeedMarker() async throws {
         let database = try makeDatabase()
         let initiallySeeded = await database.demoSeedCompleted()
@@ -233,6 +392,78 @@ final class MusicDatabaseTests: XCTestCase {
         XCTAssertTrue(clearedFavorites.isEmpty)
         XCTAssertTrue(clearedRecent.isEmpty)
     }
+}
+
+private enum PlaylistSyncTestError: Error {
+    case transient
+}
+
+private actor PlaylistSyncService: MusicService {
+    nonisolated let isDemo = false
+    private var creations = 0
+    private var permissionDenied = false
+    private var renames = 0
+    private var replacements = 0
+    private var deletions = 0
+    private var failReplace = false
+    private var failDelete = false
+    private var songsByID: [String: [String]] = [:]
+
+    func fetchSongsPage(offset: Int, limit: Int) async throws -> SongPage {
+        SongPage(songs: [], offset: offset, total: 0)
+    }
+    func fetchPlaylists() async throws -> [Playlist] { [] }
+    func fetchPlaylistSongs(id: String) async throws -> [Song] { [] }
+    func fetchLyrics(for song: Song) async throws -> Lyrics? { nil }
+    func coverURL(for song: Song) async -> URL? { nil }
+    func streamSource(for song: Song) async throws -> StreamSource {
+        StreamSource(url: URL(fileURLWithPath: "/tmp/unused"))
+    }
+
+    func createPlaylist(named name: String, songIDs: [String]) async throws -> String {
+        if permissionDenied { throw SynologyError.playlistWritePermissionDenied }
+        creations += 1
+        let id = "remote-\(creations)"
+        songsByID[id] = songIDs
+        return id
+    }
+
+    func updatePlaylistSongs(id: String, songIDs: [String]) async throws {
+        replacements += 1
+        if failReplace {
+            failReplace = false
+            throw PlaylistSyncTestError.transient
+        }
+        songsByID[id] = songIDs
+    }
+
+    func replacePlaylist(id: String, named name: String, songIDs: [String]) async throws {
+        renames += 1
+        replacements += 1
+        if failReplace {
+            failReplace = false
+            throw PlaylistSyncTestError.transient
+        }
+        songsByID[id] = songIDs
+    }
+
+    func deletePlaylist(id: String) async throws {
+        deletions += 1
+        if failDelete {
+            failDelete = false
+            throw PlaylistSyncTestError.transient
+        }
+        songsByID.removeValue(forKey: id)
+    }
+
+    func setPermissionDenied(_ denied: Bool) { permissionDenied = denied }
+    func renameCount() -> Int { renames }
+    func failNextReplace() { failReplace = true }
+    func failNextDelete() { failDelete = true }
+    func createCount() -> Int { creations }
+    func replaceCount() -> Int { replacements }
+    func deleteCount() -> Int { deletions }
+    func lastSongIDs() -> [String] { songsByID["remote-1"] ?? [] }
 }
 
 private struct LegacySnapshot: Codable {

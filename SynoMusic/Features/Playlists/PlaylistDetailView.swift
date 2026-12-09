@@ -351,7 +351,9 @@ struct PlaylistDetailView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("只会删除本机的歌单，曲库和 NAS 中的歌曲不会受影响。")
+            Text(model.connection.isDemo
+                ? "只会删除演示歌单，歌曲不会受影响。"
+                : "有写入权限时，删除会同步到群晖；无权限时仅删除本机副本。歌曲文件不会受影响。")
         }
     }
 

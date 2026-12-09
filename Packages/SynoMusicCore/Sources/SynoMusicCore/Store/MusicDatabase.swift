@@ -140,6 +140,8 @@ private final class SQLiteStatement {
 public actor MusicDatabase {
     private let connection: SQLiteConnection
     private let databaseURL: URL?
+    private var playlistSyncTask: Task<Set<String>, Error>?
+    private var playlistSyncGeneration: UInt = 0
 
     private static let songColumns = """
     s.id, s.title, s.artist, s.album, s.album_artist, s.duration, s.track_number,
@@ -241,10 +243,15 @@ public actor MusicDatabase {
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             scope TEXT NOT NULL,
+            owner_namespace TEXT,
             created_at REAL NOT NULL,
             updated_at REAL NOT NULL
         )
         """, on: connection)
+        try addColumnIfNeeded(
+            "owner_namespace", definition: "owner_namespace TEXT",
+            to: "local_playlists", on: connection
+        )
         try execute("CREATE INDEX IF NOT EXISTS idx_local_playlists_scope ON local_playlists(scope, created_at DESC)", on: connection)
         try execute("""
         CREATE TABLE IF NOT EXISTS local_playlist_songs (
@@ -255,6 +262,27 @@ public actor MusicDatabase {
         )
         """, on: connection)
         try execute("CREATE INDEX IF NOT EXISTS idx_local_playlist_songs ON local_playlist_songs(playlist_id, position)", on: connection)
+        try execute("""
+        CREATE TABLE IF NOT EXISTS local_playlist_sync (
+            local_playlist_id TEXT NOT NULL,
+            namespace TEXT NOT NULL,
+            scope TEXT NOT NULL DEFAULT 'live',
+            remote_playlist_id TEXT NOT NULL,
+            synced_name TEXT,
+            synced_at REAL,
+            deletion_state INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (local_playlist_id, namespace)
+        )
+        """, on: connection)
+        try execute("CREATE INDEX IF NOT EXISTS idx_local_playlist_sync_namespace ON local_playlist_sync(namespace, remote_playlist_id)", on: connection)
+        try addColumnIfNeeded(
+            "scope", definition: "scope TEXT NOT NULL DEFAULT 'live'",
+            to: "local_playlist_sync", on: connection
+        )
+        try addColumnIfNeeded(
+            "synced_name", definition: "synced_name TEXT",
+            to: "local_playlist_sync", on: connection
+        )
         try execute("""
         CREATE TABLE IF NOT EXISTS favorites (
             song_id TEXT NOT NULL,
@@ -495,7 +523,12 @@ public actor MusicDatabase {
         return playlists
     }
 
-    public func createLocalPlaylist(named name: String, scope: LibraryScope) throws -> Playlist {
+    public func createLocalPlaylist(
+        named name: String,
+        songs: [Song] = [],
+        scope: LibraryScope,
+        namespace: String? = nil
+    ) throws -> Playlist {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else {
             throw MusicDatabaseError.notFound("歌单名称不能为空")
@@ -505,20 +538,39 @@ public actor MusicDatabase {
         let playlist = Playlist(
             id: "local-\(UUID().uuidString.lowercased())",
             name: cleanName,
-            songCount: 0,
+            songCount: Set(songs.map(\.id)).count,
             kind: .local,
+            coverSongID: songs.first?.id,
             updatedAt: now
         )
-        let statement = try SQLiteStatement(database: connection.handle, sql: """
-            INSERT INTO local_playlists (id, name, scope, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?)
-        """)
-        statement.bind(1, playlist.id)
-        statement.bind(2, cleanName)
-        statement.bind(3, scope.rawValue)
-        statement.bind(4, now)
-        statement.bind(5, now)
-        try statement.step()
+        try transaction {
+            let statement = try SQLiteStatement(database: connection.handle, sql: """
+                INSERT INTO local_playlists (id, name, scope, owner_namespace, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """)
+            statement.bind(1, playlist.id)
+            statement.bind(2, cleanName)
+            statement.bind(3, scope.rawValue)
+            statement.bind(4, namespace?.isEmpty == false ? namespace : nil)
+            statement.bind(5, now)
+            statement.bind(6, now)
+            try statement.step()
+
+            let insert = try SQLiteStatement(database: connection.handle, sql: """
+                INSERT OR IGNORE INTO local_playlist_songs (playlist_id, song_id, position)
+                VALUES (?, ?, ?)
+            """)
+            var position = 0
+            for song in songs {
+                try upsertSong(song, inLibrary: nil, sortOrder: nil)
+                insert.bind(1, playlist.id)
+                insert.bind(2, song.id)
+                insert.bind(3, position)
+                try insert.step()
+                if sqlite3_changes(connection.handle) > 0 { position += 1 }
+                insert.reset()
+            }
+        }
         return playlist
     }
 
@@ -548,13 +600,23 @@ public actor MusicDatabase {
             throw MusicDatabaseError.notFound("歌单不存在或已被删除")
         }
 
-        let statement = try SQLiteStatement(database: connection.handle, sql: """
-            DELETE FROM local_playlists
-            WHERE id = ? AND scope = ?
-        """)
-        statement.bind(1, id)
-        statement.bind(2, scope.rawValue)
-        try statement.step()
+        try transaction {
+            let tombstone = try SQLiteStatement(database: connection.handle, sql: """
+                UPDATE local_playlist_sync
+                SET deletion_state = 1
+                WHERE local_playlist_id = ? AND deletion_state = 0
+            """)
+            tombstone.bind(1, id)
+            try tombstone.step()
+
+            let statement = try SQLiteStatement(database: connection.handle, sql: """
+                DELETE FROM local_playlists
+                WHERE id = ? AND scope = ?
+            """)
+            statement.bind(1, id)
+            statement.bind(2, scope.rawValue)
+            try statement.step()
+        }
         try pruneOrphanSongs()
     }
 
@@ -654,12 +716,136 @@ public actor MusicDatabase {
     }
 
     public func clearLocalPlaylists(scope: LibraryScope) throws {
-        let statement = try SQLiteStatement(database: connection.handle, sql: """
-            DELETE FROM local_playlists WHERE scope = ?
-        """)
-        statement.bind(1, scope.rawValue)
-        try statement.step()
+        try transaction {
+            let tombstone = try SQLiteStatement(database: connection.handle, sql: """
+                UPDATE local_playlist_sync
+                SET deletion_state = 1
+                WHERE deletion_state = 0
+                  AND local_playlist_id IN (SELECT id FROM local_playlists WHERE scope = ?)
+            """)
+            tombstone.bind(1, scope.rawValue)
+            try tombstone.step()
+            let statement = try SQLiteStatement(database: connection.handle, sql: """
+                DELETE FROM local_playlists WHERE scope = ?
+            """)
+            statement.bind(1, scope.rawValue)
+            try statement.step()
+        }
         try pruneOrphanSongs()
+    }
+
+    // MARK: - Local playlist synchronization
+
+    public func localPlaylistRemoteIDs(scope: LibraryScope, namespace: String) throws -> Set<String> {
+        guard scope != .demo, !namespace.isEmpty else { return [] }
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT remote_playlist_id
+            FROM local_playlist_sync
+            WHERE namespace = ? AND scope = ?
+        """)
+        statement.bind(1, namespace)
+        statement.bind(2, scope.rawValue)
+        var ids = Set<String>()
+        while try statement.step() { ids.insert(statement.text(0)) }
+        return ids
+    }
+
+    public func synchronizeLocalPlaylists(
+        using service: any MusicService,
+        scope: LibraryScope,
+        namespace: String
+    ) async throws -> Set<String> {
+        guard scope != .demo, !service.isDemo, !namespace.isEmpty else { return [] }
+        if let playlistSyncTask {
+            let generation = playlistSyncGeneration
+            _ = try await playlistSyncTask.value
+            if playlistSyncGeneration == generation { self.playlistSyncTask = nil }
+            return try await synchronizeLocalPlaylists(using: service, scope: scope, namespace: namespace)
+        }
+
+        playlistSyncGeneration &+= 1
+        let generation = playlistSyncGeneration
+        let task = Task { try await self.performLocalPlaylistSync(using: service, scope: scope, namespace: namespace) }
+        playlistSyncTask = task
+        do {
+            let ids = try await task.value
+            if playlistSyncGeneration == generation { playlistSyncTask = nil }
+            return ids
+        } catch {
+            if playlistSyncGeneration == generation { playlistSyncTask = nil }
+            throw error
+        }
+    }
+
+    private func performLocalPlaylistSync(
+        using service: any MusicService,
+        scope: LibraryScope,
+        namespace: String
+    ) async throws -> Set<String> {
+        let snapshots = try localPlaylistSyncSnapshots(scope: scope, namespace: namespace)
+        let deletions = try pendingLocalPlaylistDeletions(scope: scope, namespace: namespace)
+        var firstError: Error?
+
+        for deletion in deletions {
+            do {
+                try await service.deletePlaylist(id: deletion.remoteID)
+                try completeLocalPlaylistDeletion(localID: deletion.localID, namespace: namespace)
+            } catch {
+                if isPlaylistWritePermissionDenied(error) { throw error }
+                if firstError == nil { firstError = error }
+            }
+        }
+
+        for snapshot in snapshots {
+            do {
+                if let remoteID = snapshot.remoteID {
+                    guard snapshot.updatedAt > (snapshot.syncedAt ?? .distantPast) else { continue }
+                    if snapshot.syncedName == snapshot.name {
+                        try await service.updatePlaylistSongs(id: remoteID, songIDs: snapshot.songIDs)
+                    } else {
+                        try await service.replacePlaylist(
+                            id: remoteID,
+                            named: snapshot.name,
+                            songIDs: snapshot.songIDs
+                        )
+                    }
+                    try markLocalPlaylistSynced(
+                        localID: snapshot.localID,
+                        namespace: namespace,
+                        remoteID: remoteID,
+                        snapshotName: snapshot.name,
+                        snapshotDate: snapshot.updatedAt
+                    )
+                } else {
+                    try claimLocalPlaylistOwner(localID: snapshot.localID, namespace: namespace)
+                    let remoteID = try await service.createPlaylist(
+                        named: snapshot.name,
+                        songIDs: []
+                    )
+                    try bindLocalPlaylist(
+                        localID: snapshot.localID,
+                        scope: scope,
+                        namespace: namespace,
+                        remoteID: remoteID,
+                        name: snapshot.name
+                    )
+                    try await service.updatePlaylistSongs(id: remoteID, songIDs: snapshot.songIDs)
+                    try markLocalPlaylistSynced(
+                        localID: snapshot.localID,
+                        namespace: namespace,
+                        remoteID: remoteID,
+                        snapshotName: snapshot.name,
+                        snapshotDate: snapshot.updatedAt
+                    )
+                }
+            } catch {
+                if isPlaylistWritePermissionDenied(error) { throw error }
+                if firstError == nil { firstError = error }
+            }
+        }
+
+        if let firstError { throw firstError }
+        return try localPlaylistRemoteIDs(scope: scope, namespace: namespace)
     }
 
     // MARK: - Reset / migration
@@ -677,6 +863,7 @@ public actor MusicDatabase {
             try execute("DELETE FROM favorites")
             try execute("DELETE FROM recent_plays")
             try execute("DELETE FROM local_playlist_songs")
+            try execute("DELETE FROM local_playlist_sync")
             try execute("DELETE FROM local_playlists")
             try execute("DELETE FROM playlist_songs")
             try execute("DELETE FROM playlists")
@@ -910,6 +1097,175 @@ public actor MusicDatabase {
         return try statement.step()
     }
 
+    private struct LocalPlaylistSyncSnapshot {
+        var localID: String
+        var name: String
+        var updatedAt: Date
+        var songIDs: [String]
+        var remoteID: String?
+        var syncedName: String?
+        var syncedAt: Date?
+    }
+
+    private struct LocalPlaylistDeletion {
+        var localID: String
+        var remoteID: String
+    }
+
+    private func localPlaylistSyncSnapshots(
+        scope: LibraryScope,
+        namespace: String
+    ) throws -> [LocalPlaylistSyncSnapshot] {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT p.id, p.name, p.updated_at, current.remote_playlist_id,
+                   current.synced_name, current.synced_at
+            FROM local_playlists p
+            LEFT JOIN local_playlist_sync current
+              ON current.local_playlist_id = p.id
+             AND current.namespace = ?
+             AND current.deletion_state = 0
+            WHERE p.scope = ?
+              AND (p.owner_namespace IS NULL OR p.owner_namespace = ?)
+              AND NOT EXISTS (
+                  SELECT 1 FROM local_playlist_sync claimed
+                  WHERE claimed.local_playlist_id = p.id
+                    AND claimed.namespace <> ?
+              )
+            ORDER BY p.created_at ASC
+        """)
+        statement.bind(1, namespace)
+        statement.bind(2, scope.rawValue)
+        statement.bind(3, namespace)
+        statement.bind(4, namespace)
+
+        var snapshots: [LocalPlaylistSyncSnapshot] = []
+        while try statement.step() {
+            let localID = statement.text(0)
+            let songs = try localPlaylistSongs(playlistID: localID, scope: scope)
+            snapshots.append(LocalPlaylistSyncSnapshot(
+                localID: localID,
+                name: statement.text(1),
+                updatedAt: statement.date(2) ?? .distantPast,
+                songIDs: songs.map(\.id),
+                remoteID: statement.textOrNil(3),
+                syncedName: statement.textOrNil(4),
+                syncedAt: statement.date(5)
+            ))
+        }
+        return snapshots
+    }
+
+    private func pendingLocalPlaylistDeletions(
+        scope: LibraryScope,
+        namespace: String
+    ) throws -> [LocalPlaylistDeletion] {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT local_playlist_id, remote_playlist_id
+            FROM local_playlist_sync
+            WHERE namespace = ? AND scope = ? AND deletion_state = 1
+        """)
+        statement.bind(1, namespace)
+        statement.bind(2, scope.rawValue)
+        var deletions: [LocalPlaylistDeletion] = []
+        while try statement.step() {
+            deletions.append(LocalPlaylistDeletion(
+                localID: statement.text(0),
+                remoteID: statement.text(1)
+            ))
+        }
+        return deletions
+    }
+
+    private func bindLocalPlaylist(
+        localID: String,
+        scope: LibraryScope,
+        namespace: String,
+        remoteID: String,
+        name: String
+    ) throws {
+        let stillExists = try localPlaylistExists(id: localID, scope: scope)
+        try transaction {
+            let statement = try SQLiteStatement(database: connection.handle, sql: """
+                INSERT INTO local_playlist_sync (
+                    local_playlist_id, namespace, scope, remote_playlist_id, synced_at, deletion_state, synced_name
+                ) VALUES (?, ?, ?, ?, NULL, ?, ?)
+                ON CONFLICT(local_playlist_id, namespace) DO UPDATE SET
+                    scope = excluded.scope,
+                    remote_playlist_id = excluded.remote_playlist_id,
+                    synced_name = excluded.synced_name,
+                    deletion_state = excluded.deletion_state
+            """)
+            statement.bind(1, localID)
+            statement.bind(2, namespace)
+            statement.bind(3, scope.rawValue)
+            statement.bind(4, remoteID)
+            statement.bind(5, stillExists ? 0 : 1)
+            statement.bind(6, name)
+            try statement.step()
+            if stillExists {
+                let claim = try SQLiteStatement(database: connection.handle, sql: """
+                    UPDATE local_playlists
+                    SET owner_namespace = COALESCE(owner_namespace, ?)
+                    WHERE id = ?
+                """)
+                claim.bind(1, namespace)
+                claim.bind(2, localID)
+                try claim.step()
+            }
+        }
+    }
+
+    private func claimLocalPlaylistOwner(localID: String, namespace: String) throws {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            UPDATE local_playlists
+            SET owner_namespace = COALESCE(owner_namespace, ?)
+            WHERE id = ?
+        """)
+        statement.bind(1, namespace)
+        statement.bind(2, localID)
+        try statement.step()
+    }
+
+    private func isPlaylistWritePermissionDenied(_ error: Error) -> Bool {
+        guard let error = error as? SynologyError else { return false }
+        return error == .playlistWritePermissionDenied
+    }
+
+    private func markLocalPlaylistSynced(
+        localID: String,
+        namespace: String,
+        remoteID: String,
+        snapshotName: String,
+        snapshotDate: Date
+    ) throws {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            UPDATE local_playlist_sync
+            SET synced_at = ?,
+                synced_name = ?
+            WHERE local_playlist_id = ?
+              AND namespace = ?
+              AND remote_playlist_id = ?
+              AND deletion_state = 0
+        """)
+        statement.bind(1, snapshotDate)
+        statement.bind(2, snapshotName)
+        statement.bind(3, localID)
+        statement.bind(4, namespace)
+        statement.bind(5, remoteID)
+        try statement.step()
+    }
+
+    private func completeLocalPlaylistDeletion(localID: String, namespace: String) throws {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            UPDATE local_playlist_sync
+            SET deletion_state = 2
+            WHERE local_playlist_id = ? AND namespace = ? AND deletion_state = 1
+        """)
+        statement.bind(1, localID)
+        statement.bind(2, namespace)
+        try statement.step()
+    }
+
     private func touchLocalPlaylist(_ id: String) throws {
         let statement = try SQLiteStatement(database: connection.handle, sql: """
             UPDATE local_playlists SET updated_at = ? WHERE id = ?
@@ -1022,6 +1378,19 @@ public actor MusicDatabase {
             sqlite3_free(errorPointer)
             throw MusicDatabaseError.step(message)
         }
+    }
+
+    private static func addColumnIfNeeded(
+        _ column: String,
+        definition: String,
+        to table: String,
+        on connection: SQLiteConnection
+    ) throws {
+        let info = try SQLiteStatement(database: connection.handle, sql: "PRAGMA table_info(\(table))")
+        while try info.step() {
+            if info.text(1) == column { return }
+        }
+        try execute("ALTER TABLE \(table) ADD COLUMN \(definition)", on: connection)
     }
 }
 

@@ -8,6 +8,7 @@ public enum SynologyError: LocalizedError, Equatable {
     case authentication(code: Int, message: String)
     case sessionExpired
     case audioStationUnavailable
+    case playlistWritePermissionDenied
     case malformedResponse(String)
     case cancelled
 
@@ -27,6 +28,8 @@ public enum SynologyError: LocalizedError, Equatable {
             return "登录已过期，请重新连接 NAS"
         case .audioStationUnavailable:
             return "没有找到 Audio Station，请先在群晖套件中心安装并启用它"
+        case .playlistWritePermissionDenied:
+            return "当前账号没有歌单写入权限"
         case .malformedResponse(let detail):
             return "无法解析 NAS 返回的数据：\(detail)"
         case .cancelled:

@@ -4,6 +4,10 @@ import SynoMusicCore
 struct AlbumDetailView: View {
     let album: Album
 
+    @State private var showingPlaylistCreator = false
+    @State private var playlistName = ""
+    @State private var isCreatingPlaylist = false
+
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
@@ -29,6 +33,34 @@ struct AlbumDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    playlistName = album.displayName
+                    showingPlaylistCreator = true
+                } label: {
+                    Label("创建为歌单", systemImage: "text.badge.plus")
+                }
+                .disabled(songs.isEmpty || isCreatingPlaylist)
+                .accessibilityIdentifier("createPlaylistFromAlbum")
+            }
+        }
+        .alert("将专辑创建为歌单", isPresented: $showingPlaylistCreator) {
+            TextField("歌单名称", text: $playlistName)
+            Button("取消", role: .cancel) {}
+            Button("创建") {
+                let name = playlistName
+                let albumSongs = songs
+                isCreatingPlaylist = true
+                Task {
+                    await model.createPlaylist(named: name, songs: albumSongs)
+                    isCreatingPlaylist = false
+                }
+            }
+            .disabled(playlistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text("按专辑顺序加入全部 \(songs.count) 首歌曲。")
+        }
     }
 
     private var header: some View {

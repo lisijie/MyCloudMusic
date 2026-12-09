@@ -189,7 +189,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 | `SYNO.API.Info` | 发现 API 路径与版本 |
 | `SYNO.API.Auth` | 登录 / 退出（含 OTP） |
 | `SYNO.AudioStation.Song` | 分页歌曲列表 |
-| `SYNO.AudioStation.Playlist` | 歌单列表 / 歌单歌曲 |
+| `SYNO.AudioStation.Playlist` | 歌单列表 / 歌单歌曲 / 自建歌单同步 |
 | `SYNO.AudioStation.Lyrics` | LRC 歌词 |
 | `SYNO.AudioStation.Cover` | 歌曲封面 |
 | `SYNO.AudioStation.Stream` | 原始音频流 |
@@ -207,7 +207,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 ## 已知限制
 
 - 本项目是**第三方非官方客户端**，与群晖科技（Synology）无关联。
-- NAS 歌单只读，不能在 App 内修改或写回群晖；自建歌单只保存在本机。
+- 自建歌单始终保存在本机，账号有歌单写入权限时同步到群晖（包括重命名、增删歌曲和删除歌单），权限不足时仅保存在本机；离线修改或同步失败会在下次连接/刷新时重试。专辑详情页支持按曲目顺序创建歌单。演示模式歌单仅存本机；群晖原有歌单仍只读。
 - 「我喜欢」保存在本机，不会写回 Audio Station。
 - 缓存会在歌曲开始播放且远端音频下载成功后生成；尚未提供单曲手动下载入口，离线时只能播放此前已缓存的歌曲。
 - 暂不支持带路径前缀的反向代理（例如 `https://example.com/music/`）。

@@ -207,6 +207,103 @@ public actor SynologyClient {
         )
     }
 
+    public func createPlaylist(named name: String, songIDs: [String]) async throws -> String {
+        let data: JSONPayload
+        do {
+            data = try await requestData(
+            api: AudioStationAPI.playlist,
+            method: "create",
+            version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
+            parameters: [
+                "name": name,
+                "library": configuration?.library ?? "shared"
+            ],
+            httpMethod: .post
+            )
+        } catch {
+            throw playlistWriteError(error)
+        }
+        guard let id = data.firstNonEmptyString("id") else {
+            throw SynologyError.malformedResponse("歌单创建成功但没有返回歌单 ID")
+        }
+        do {
+            if !songIDs.isEmpty {
+                try await replacePlaylistSongs(id: id, songIDs: songIDs)
+            }
+            return id
+        } catch {
+            _ = try? await deletePlaylist(id: id)
+            throw playlistWriteError(error)
+        }
+    }
+
+    public func replacePlaylist(id: String, named name: String, songIDs: [String]) async throws {
+        do {
+            _ = try await requestData(
+                api: AudioStationAPI.playlist,
+                method: "rename",
+                version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
+                parameters: ["id": id, "name": name],
+                httpMethod: .post
+            )
+            try await replacePlaylistSongs(id: id, songIDs: songIDs)
+        } catch {
+            throw playlistWriteError(error)
+        }
+    }
+
+    public func updatePlaylistSongs(id: String, songIDs: [String]) async throws {
+        do {
+            try await replacePlaylistSongs(id: id, songIDs: songIDs)
+        } catch {
+            throw playlistWriteError(error)
+        }
+    }
+
+    public func deletePlaylist(id: String) async throws {
+        do {
+            _ = try await requestData(
+                api: AudioStationAPI.playlist,
+                method: "delete",
+                version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
+                parameters: ["id": id],
+                httpMethod: .post
+            )
+        } catch {
+            throw playlistWriteError(error)
+        }
+    }
+
+    private func replacePlaylistSongs(id: String, songIDs: [String]) async throws {
+        let current = try await fetchPlaylistSongs(id: id)
+        let currentCount = SynologyParser.parsePlaylistSongs(current).count
+        _ = try await requestData(
+            api: AudioStationAPI.playlist,
+            method: "updatesongs",
+            version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
+            parameters: [
+                "id": id,
+                "offset": currentCount == 0 ? "-1" : "0",
+                "limit": String(currentCount),
+                "songs": songIDs.joined(separator: ",")
+            ],
+            httpMethod: .post
+        )
+    }
+
+    private func playlistWriteError(_ error: Error) -> Error {
+        switch error {
+        case SynologyError.api(let code, _) where code == 105 || code == 160:
+            return SynologyError.playlistWritePermissionDenied
+        case SynologyError.authentication(let code, _) where code == 403:
+            return SynologyError.playlistWritePermissionDenied
+        case SynologyError.http(let status) where status == 403:
+            return SynologyError.playlistWritePermissionDenied
+        default:
+            return error
+        }
+    }
+
     public func fetchLyrics(songID: String) async throws -> String? {
         let data = try await requestData(
             api: AudioStationAPI.lyrics,

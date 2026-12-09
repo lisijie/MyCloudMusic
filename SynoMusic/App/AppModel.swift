@@ -84,6 +84,12 @@ final class AppModel {
     var recentSongs: [Song] = []
     var cachedSongs: [Song] = []
     var localPlaylists: [Playlist] = []
+    private var syncedPlaylistIDs: Set<String> = []
+    private var playlistWriteDeniedNamespace: String?
+
+    var playlistsAreLocalOnly: Bool {
+        connection.isDemo || playlistWriteDeniedNamespace == artworkNamespace
+    }
     var dailySongs: [Song] = []
     var currentLyrics: Lyrics?
     var lyricsSource: LyricsSource?
@@ -268,6 +274,7 @@ final class AppModel {
     }
 
     func refresh() async {
+        playlistWriteDeniedNamespace = nil
         if connection.isDemo {
             await loadLocalState()
             return
@@ -323,6 +330,7 @@ final class AppModel {
             artworkImages.removeAllObjects()
             artworkRevision += 1
             self.client = client
+            playlistWriteDeniedNamespace = nil
             let service = LiveMusicService(client: client)
             await router.set(service, namespace: artworkNamespace)
 
@@ -382,6 +390,7 @@ final class AppModel {
         favoriteIDs = []
         recentSongs = []
         localPlaylists = []
+        syncedPlaylistIDs = []
         dailySongs = []
         currentLyrics = nil
         lyricsSource = nil
@@ -428,6 +437,7 @@ final class AppModel {
         activeScope = .demo
         library = DemoContent.library
         localPlaylists = []
+        syncedPlaylistIDs = []
         playlistSongsCache = [:]
         playlistLoadingIDs = []
         artworkImages.removeAllObjects()
@@ -516,6 +526,9 @@ final class AppModel {
                 if songs.count >= 50_000 { break }
             }
 
+            await synchronizeLocalPlaylists()
+            guard generation == syncGeneration else { return }
+
             var playlists: [Playlist] = []
             var playlistsLoaded = false
             do {
@@ -555,16 +568,27 @@ final class AppModel {
     }
 
     private func loadLocalState() async {
+        let generation = syncGeneration
+        let scope = activeScope
+        let namespace = artworkNamespace
         do {
-            favorites = try await database.favorites(scope: activeScope)
-            favoriteIDs = Set(favorites.map(\.id))
-            recentSongs = try await database.recent(limit: 30, scope: activeScope)
-            localPlaylists = try await database.localPlaylists(scope: activeScope)
+            let remoteIDs = try await database.localPlaylistRemoteIDs(scope: scope, namespace: namespace)
+            let loadedFavorites = try await database.favorites(scope: scope)
+            let loadedRecent = try await database.recent(limit: 30, scope: scope)
+            let loadedPlaylists = try await database.localPlaylists(scope: scope)
+            guard generation == syncGeneration else { return }
+            syncedPlaylistIDs = remoteIDs
+            favorites = loadedFavorites
+            favoriteIDs = Set(loadedFavorites.map(\.id))
+            recentSongs = loadedRecent
+            localPlaylists = loadedPlaylists
         } catch {
+            guard generation == syncGeneration else { return }
             favorites = []
             favoriteIDs = []
             recentSongs = []
             localPlaylists = []
+            syncedPlaylistIDs = []
         }
     }
 
@@ -722,7 +746,7 @@ final class AppModel {
     }
 
     @discardableResult
-    func createPlaylist(named rawName: String) async -> Playlist? {
+    func createPlaylist(named rawName: String, songs: [Song] = []) async -> Playlist? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             showToast("请输入歌单名称", icon: "music.note.list")
@@ -735,11 +759,17 @@ final class AppModel {
             return nil
         }
 
+        let generation = syncGeneration
         do {
-            let playlist = try await database.createLocalPlaylist(named: name, scope: activeScope)
+            let playlist = try await database.createLocalPlaylist(
+                named: name, songs: songs, scope: activeScope,
+                namespace: activeScope == .demo ? nil : preferences.config?.mediaCacheNamespace
+            )
+            guard generation == syncGeneration else { return playlist }
             localPlaylists.insert(playlist, at: 0)
             Haptics.success()
             showToast("已创建歌单「\(playlist.displayName)」", icon: "music.note.list")
+            await synchronizeLocalPlaylists(notifyFailure: true)
             return playlist
         } catch {
             showToast("创建歌单失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
@@ -758,13 +788,16 @@ final class AppModel {
             return
         }
 
+        let generation = syncGeneration
         do {
             try await database.renameLocalPlaylist(id: playlist.id, name: name, scope: activeScope)
+            guard generation == syncGeneration else { return }
             if let index = localPlaylists.firstIndex(where: { $0.id == playlist.id }) {
                 localPlaylists[index].name = name
                 localPlaylists[index].updatedAt = Date()
             }
             showToast("歌单已重命名", icon: "pencil")
+            await synchronizeLocalPlaylists(notifyFailure: true)
         } catch {
             showToast("重命名失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
         }
@@ -777,11 +810,14 @@ final class AppModel {
             return false
         }
 
+        let generation = syncGeneration
         do {
             try await database.deleteLocalPlaylist(id: playlist.id, scope: activeScope)
+            guard generation == syncGeneration else { return true }
             localPlaylists.removeAll { $0.id == playlist.id }
             playlistSongsCache.removeValue(forKey: playlist.id)
             showToast("已删除「\(playlist.displayName)」", icon: "trash")
+            await synchronizeLocalPlaylists(notifyFailure: true)
             return true
         } catch {
             showToast("删除歌单失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
@@ -800,12 +836,14 @@ final class AppModel {
             return false
         }
 
+        let generation = syncGeneration
         do {
             let inserted = try await database.addSong(
                 song,
                 toLocalPlaylist: playlist.id,
                 scope: activeScope
             )
+            guard generation == syncGeneration else { return inserted }
             guard inserted else {
                 showToast("这首歌曲已经在歌单里了", icon: "checkmark.circle")
                 return false
@@ -814,13 +852,17 @@ final class AppModel {
                 cached.append(song)
                 playlistSongsCache[playlist.id] = cached
             } else {
-                playlistSongsCache[playlist.id] = try await database.localPlaylistSongs(
+                let loadedSongs = try await database.localPlaylistSongs(
                     playlistID: playlist.id,
                     scope: activeScope
                 )
+                guard generation == syncGeneration else { return true }
+                playlistSongsCache[playlist.id] = loadedSongs
             }
             await refreshLocalPlaylistMetadata()
+            guard generation == syncGeneration else { return true }
             showToast("已添加到「\(playlist.displayName)」", icon: "text.badge.plus")
+            await synchronizeLocalPlaylists(notifyFailure: true)
             return true
         } catch {
             showToast("添加歌曲失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
@@ -835,18 +877,22 @@ final class AppModel {
             return false
         }
 
+        let generation = syncGeneration
         do {
             let removed = try await database.removeSong(
                 song,
                 fromLocalPlaylist: playlist.id,
                 scope: activeScope
             )
+            guard generation == syncGeneration else { return removed }
             guard removed else { return false }
             if let cached = playlistSongsCache[playlist.id] {
                 playlistSongsCache[playlist.id] = cached.filter { $0.id != song.id }
             }
             await refreshLocalPlaylistMetadata()
+            guard generation == syncGeneration else { return true }
             showToast("已从歌单移除", icon: "minus.circle")
+            await synchronizeLocalPlaylists(notifyFailure: true)
             return true
         } catch {
             showToast("移除歌曲失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
@@ -854,8 +900,46 @@ final class AppModel {
         }
     }
 
+    private func synchronizeLocalPlaylists(notifyFailure: Bool = false) async {
+        guard activeScope != .demo, connection.isConnected else { return }
+        let generation = syncGeneration
+        let namespace = artworkNamespace
+        let scope = activeScope
+        if playlistWriteDeniedNamespace == namespace {
+            if notifyFailure {
+                showToast("当前账号没有歌单写入权限，已仅保存在本机", icon: "internaldrive")
+            }
+            return
+        }
+        guard let service = await router.current(namespace: namespace), !service.isDemo else { return }
+        do {
+            let remoteIDs = try await database.synchronizeLocalPlaylists(
+                using: service, scope: scope, namespace: namespace
+            )
+            guard generation == syncGeneration else { return }
+            syncedPlaylistIDs = remoteIDs
+        } catch {
+            guard generation == syncGeneration else { return }
+            let remoteIDs = (try? await database.localPlaylistRemoteIDs(scope: scope, namespace: namespace)) ?? []
+            guard generation == syncGeneration else { return }
+            syncedPlaylistIDs = remoteIDs
+            if let synologyError = error as? SynologyError, synologyError == .playlistWritePermissionDenied {
+                playlistWriteDeniedNamespace = namespace
+                if notifyFailure {
+                    showToast("当前账号没有歌单写入权限，已仅保存在本机", icon: "internaldrive")
+                }
+                return
+            }
+            syncError = "歌单已保存在本机，群晖同步失败：\(error.localizedDescription)"
+            if notifyFailure {
+                showToast("已保存本机，下次连接或刷新时重试同步", icon: "exclamationmark.triangle.fill")
+            }
+        }
+    }
+
     private func refreshLocalPlaylistMetadata() async {
-        if let refreshed = try? await database.localPlaylists(scope: activeScope) {
+        let generation = syncGeneration
+        if let refreshed = try? await database.localPlaylists(scope: activeScope), generation == syncGeneration {
             localPlaylists = refreshed
         }
     }
@@ -1152,7 +1236,9 @@ final class AppModel {
     var localSongs: [Song] { cachedSongs }
     var albums: [Album] { library.albums }
     var artists: [Artist] { library.artists }
-    var playlists: [Playlist] { localPlaylists + library.playlists }
+    var playlists: [Playlist] {
+        localPlaylists + library.playlists.filter { !syncedPlaylistIDs.contains($0.id) }
+    }
 
     var favoritesPlaylist: Playlist {
         Playlist(

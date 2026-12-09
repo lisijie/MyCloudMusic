@@ -198,6 +198,31 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(recentSong.waitForExistence(timeout: 10))
     }
 
+    func testCreatePlaylistFromAlbum() throws {
+        app.terminate()
+        app.launchArguments = ["-reset", "-demo"]
+        app.launch()
+        XCTAssertTrue(app.buttons["homeAllAlbums"].waitForExistence(timeout: 20))
+        app.buttons["homeAllAlbums"].tap()
+        let album = app.buttons["allAlbum-晚风电台|夜航"]
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.tap()
+        app.buttons["createPlaylistFromAlbum"].tap()
+        let name = app.textFields["歌单名称"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "夜航")
+        app.alerts.buttons["创建"].tap()
+        app.buttons["tab-playlists"].tap()
+        let playlist = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "gridPlaylist-local-"))
+            .firstMatch
+        XCTAssertTrue(playlist.waitForExistence(timeout: 10))
+        playlist.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-2"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-3"].exists)
+    }
+
     func testCreateLocalPlaylistAndAddSong() throws {
         app.terminate()
         app.launchArguments = ["-reset", "-demo"]

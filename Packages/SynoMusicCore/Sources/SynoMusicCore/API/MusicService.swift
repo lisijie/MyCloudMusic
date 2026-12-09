@@ -7,6 +7,10 @@ public protocol MusicService: Sendable {
     func fetchSongsPage(offset: Int, limit: Int) async throws -> SongPage
     func fetchPlaylists() async throws -> [Playlist]
     func fetchPlaylistSongs(id: String) async throws -> [Song]
+    func createPlaylist(named name: String, songIDs: [String]) async throws -> String
+    func updatePlaylistSongs(id: String, songIDs: [String]) async throws
+    func replacePlaylist(id: String, named name: String, songIDs: [String]) async throws
+    func deletePlaylist(id: String) async throws
     func fetchLyrics(for song: Song) async throws -> Lyrics?
     func coverURL(for song: Song) async -> URL?
     /// Artwork URLs in display-priority order.
@@ -26,6 +30,22 @@ public extension MusicService {
     }
 
     func artistCoverURL(for artist: Artist) async -> URL? { nil }
+
+    func createPlaylist(named name: String, songIDs: [String]) async throws -> String {
+        throw SynologyError.audioStationUnavailable
+    }
+
+    func replacePlaylist(id: String, named name: String, songIDs: [String]) async throws {
+        throw SynologyError.audioStationUnavailable
+    }
+
+    func updatePlaylistSongs(id: String, songIDs: [String]) async throws {
+        throw SynologyError.audioStationUnavailable
+    }
+
+    func deletePlaylist(id: String) async throws {
+        throw SynologyError.audioStationUnavailable
+    }
 }
 
 public actor LiveMusicService: MusicService {
@@ -50,6 +70,22 @@ public actor LiveMusicService: MusicService {
     public func fetchPlaylistSongs(id: String) async throws -> [Song] {
         let data = try await client.fetchPlaylistSongs(id: id)
         return SynologyParser.parsePlaylistSongs(data)
+    }
+
+    public func createPlaylist(named name: String, songIDs: [String]) async throws -> String {
+        try await client.createPlaylist(named: name, songIDs: songIDs)
+    }
+
+    public func replacePlaylist(id: String, named name: String, songIDs: [String]) async throws {
+        try await client.replacePlaylist(id: id, named: name, songIDs: songIDs)
+    }
+
+    public func updatePlaylistSongs(id: String, songIDs: [String]) async throws {
+        try await client.updatePlaylistSongs(id: id, songIDs: songIDs)
+    }
+
+    public func deletePlaylist(id: String) async throws {
+        try await client.deletePlaylist(id: id)
     }
 
     public func fetchLyrics(for song: Song) async throws -> Lyrics? {
