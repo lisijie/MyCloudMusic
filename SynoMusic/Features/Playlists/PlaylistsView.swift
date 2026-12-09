@@ -294,7 +294,7 @@ private struct MyPlaylistRow: View {
 
     var body: some View {
         HStack(spacing: 13) {
-            PlaylistCoverArt(playlist: playlist, size: 58, cornerRadius: 14)
+            PlaylistCoverArt(playlist: playlist, size: 58, cornerRadius: 14, showTypeBadge: false)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(playlist.displayName)
@@ -322,7 +322,7 @@ private struct MyPlaylistRow: View {
     }
 
     private var sourceLabel: String {
-        if playlist.isLocal { return "自建" }
+        if playlist.isLocal { return "本地" }
         if playlist.kind == .smart { return "智能歌单" }
         return "群晖歌单"
     }

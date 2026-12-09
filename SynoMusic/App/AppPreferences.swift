@@ -113,6 +113,20 @@ final class PreferencesStore {
 actor ServiceRouter {
     private var service: (any MusicService)?
     private var namespace: String?
+    private var connector: (@Sendable (String) async throws -> Void)?
+
+    func setConnector(_ connector: @escaping @Sendable (String) async throws -> Void) {
+        self.connector = connector
+    }
+
+    func connectedService(namespace: String) async throws -> any MusicService {
+        if let service = current(namespace: namespace) { return service }
+        guard let connector else { throw CancellationError() }
+        try await connector(namespace)
+        try Task.checkCancellation()
+        guard let service = current(namespace: namespace) else { throw CancellationError() }
+        return service
+    }
 
     func set(_ service: (any MusicService)?, namespace: String? = nil) {
         self.service = service

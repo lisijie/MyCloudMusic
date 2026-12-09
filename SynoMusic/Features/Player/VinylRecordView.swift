@@ -7,6 +7,7 @@ struct VinylRecordView: View {
     let song: Song
     let diameter: CGFloat
     let isPlaying: Bool
+    var showsAmbientEffects: Bool = true
 
     @State private var baseAngle: Double = 0
     @State private var spinStartedAt: Date = Date()
@@ -16,10 +17,12 @@ struct VinylRecordView: View {
     var body: some View {
         ZStack {
             // Ambient glow in the artwork's palette.
-            Circle()
-                .fill(Color(uiColor: ArtworkPalette.palette(for: song.visualSeed).start).opacity(0.28))
-                .frame(width: diameter * 0.92, height: diameter * 0.92)
-                .blur(radius: 38)
+            if showsAmbientEffects {
+                Circle()
+                    .fill(Color(uiColor: ArtworkPalette.palette(for: song.visualSeed).start).opacity(0.28))
+                    .frame(width: diameter * 0.92, height: diameter * 0.92)
+                    .blur(radius: 38)
+            }
 
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { context in
                 let elapsed = isPlaying ? max(0, context.date.timeIntervalSince(spinStartedAt)) : 0
@@ -28,7 +31,11 @@ struct VinylRecordView: View {
                     .rotationEffect(.degrees(angle))
             }
             .frame(width: diameter, height: diameter)
-            .shadow(color: .black.opacity(0.5), radius: 32, y: 24)
+            .shadow(
+                color: .black.opacity(showsAmbientEffects ? 0.5 : 0.2),
+                radius: showsAmbientEffects ? 32 : 2,
+                y: showsAmbientEffects ? 24 : 1
+            )
 
             // Static sheen, so the light source does not rotate with the record.
             Circle()

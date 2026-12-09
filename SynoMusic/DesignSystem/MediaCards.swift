@@ -6,6 +6,7 @@ struct PlaylistCoverArt: View {
     let playlist: Playlist
     var size: CGFloat
     var cornerRadius: CGFloat = 14
+    var showTypeBadge: Bool = true
 
     @Environment(AppModel.self) private var model
 
@@ -37,13 +38,13 @@ struct PlaylistCoverArt: View {
             .padding(8)
         }
         .overlay(alignment: .topTrailing) {
-            if playlist.kind == .smart || playlist.kind == .local {
-                Text(playlist.kind == .local ? "自建" : "智能")
+            if showTypeBadge && (playlist.kind == .smart || playlist.kind == .local) {
+                Text(playlist.kind == .local ? "本地" : "智能")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(playlist.kind == .local ? Color.blue : AppTheme.accent)
+                    .background(playlist.kind == .local ? Color.black.opacity(0.35) : AppTheme.accent)
                     .clipShape(Capsule())
                     .padding(8)
             }
@@ -76,7 +77,7 @@ struct PlaylistCard: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             if !playlist.isFavorites {
-                Text(playlist.isLocal ? "自建歌单" : "群晖歌单")
+                Text(playlist.isLocal ? "本地歌单" : "群晖歌单")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
             }

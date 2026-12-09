@@ -401,7 +401,7 @@ struct PlaylistDetailView: View {
 
     private var playlistLabel: String {
         if playlist.isFavorites { return "本机收藏" }
-        if isLocal { return "自建歌单" }
+        if isLocal { return "本地歌单" }
         return currentPlaylist.kind == .smart ? "智能歌单" : "群晖歌单"
     }
 

@@ -110,6 +110,7 @@ final class AppModel {
 
     @ObservationIgnored private var preferences = AppPreferences()
     @ObservationIgnored private var client: SynologyClient?
+    @ObservationIgnored private var connectionTask: Task<Void, Error>?
     @ObservationIgnored private var nowPlaying: NowPlayingController?
     @ObservationIgnored private var didBootstrap = false
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -144,9 +145,7 @@ final class AppModel {
         self.audioCache = audioCache
         let remoteSource: @Sendable (Song) async throws -> StreamSource = { song in
             let namespace = await audioCache.currentNamespace()
-            guard let service = await router.current(namespace: namespace) else {
-                throw SynologyError.invalidConfiguration("这首歌曲尚未缓存，请连接 NAS 后播放")
-            }
+            let service = try await router.connectedService(namespace: namespace)
             return try await service.streamSource(for: song)
         }
         self.player = PlayerEngine(
@@ -166,6 +165,10 @@ final class AppModel {
     func bootstrap() async {
         guard !didBootstrap else { return }
         didBootstrap = true
+        await router.setConnector { [weak self] namespace in
+            guard let self else { throw CancellationError() }
+            try await self.ensurePlaybackConnection(namespace: namespace)
+        }
 
         if ProcessInfo.processInfo.arguments.contains("-reset") {
             let previous = preferencesStore.load()
@@ -236,11 +239,10 @@ final class AppModel {
 
         if let config = preferences.config, preferences.rememberPassword {
             let stored = (try? credentials.loadPassword(account: config.account, host: config.host)) ?? nil
-            if let password = stored {
+            if stored != nil {
                 Task {
                     do {
-                        try await connect(config: config, password: password, otpCode: nil,
-                                          rememberPassword: true, background: true)
+                        try await ensurePlaybackConnection(namespace: config.mediaCacheNamespace)
                     } catch {
                         syncError = error.localizedDescription
                     }
@@ -284,6 +286,26 @@ final class AppModel {
 
     // MARK: - Connection
 
+    private func ensurePlaybackConnection(namespace: String) async throws {
+        guard namespace == artworkNamespace else { throw CancellationError() }
+        if await router.current(namespace: namespace) != nil { return }
+        if let connectionTask {
+            try await connectionTask.value
+            return
+        }
+        guard let config = preferences.config else {
+            showLogin = true
+            throw SynologyError.invalidConfiguration("请先配置 NAS 登录信息")
+        }
+        guard preferences.rememberPassword,
+              let password = try credentials.loadPassword(account: config.account, host: config.host) else {
+            showLogin = true
+            throw SynologyError.invalidConfiguration("未保存 NAS 密码，请登录后播放")
+        }
+        try await connect(config: config, password: password, otpCode: nil,
+                          rememberPassword: true, background: true)
+    }
+
     func connect(
         config: ServerConfiguration,
         password: String,
@@ -291,6 +313,36 @@ final class AppModel {
         rememberPassword: Bool,
         background: Bool = false
     ) async throws {
+        connectionTask?.cancel()
+        let task = Task {
+            try await performConnect(config: config, password: password, otpCode: otpCode,
+                                     rememberPassword: rememberPassword, background: background)
+        }
+        connectionTask = task
+        do {
+            try await task.value
+        } catch {
+            if !task.isCancelled { connectionTask = nil }
+            throw error
+        }
+        try Task.checkCancellation()
+        guard !task.isCancelled else { throw CancellationError() }
+        connectionTask = nil
+        if background {
+            Task { await syncLibrary() }
+        } else {
+            await syncLibrary()
+        }
+    }
+
+    private func performConnect(
+        config: ServerConfiguration,
+        password: String,
+        otpCode: String?,
+        rememberPassword: Bool,
+        background: Bool = false
+    ) async throws {
+        try Task.checkCancellation()
         let wasDemo = connection.isDemo
         let sameLibrary = !wasDemo && preferences.config?.mediaCacheNamespace == config.mediaCacheNamespace
         stopArtworkWork()
@@ -308,7 +360,7 @@ final class AppModel {
                 otpCode: otpCode
             )
 
-            guard generation == syncGeneration else {
+            guard !Task.isCancelled, generation == syncGeneration else {
                 await client.disconnect()
                 throw CancellationError()
             }
@@ -323,7 +375,7 @@ final class AppModel {
             await audioCache.setNamespace(artworkNamespace)
             await refreshAudioCacheState()
             await refreshArtworkCacheState()
-            guard generation == syncGeneration else {
+            guard !Task.isCancelled, generation == syncGeneration else {
                 await client.disconnect()
                 throw CancellationError()
             }
@@ -351,9 +403,8 @@ final class AppModel {
             showOnboarding = false
             showLogin = false
             if !background { showToast("已连接到 \(config.host)", icon: "wifi") }
-            await syncLibrary()
         } catch {
-            guard generation == syncGeneration else { throw error }
+            guard !Task.isCancelled, generation == syncGeneration else { throw error }
             await router.set(wasDemo ? DemoMusicService() : nil, namespace: wasDemo ? "demo" : nil)
             Task { await client.disconnect() }
             self.client = nil
@@ -365,6 +416,8 @@ final class AppModel {
     }
 
     func signOut() async {
+        connectionTask?.cancel()
+        connectionTask = nil
         stopArtworkWork()
         syncGeneration += 1
         isSyncing = false
@@ -410,6 +463,8 @@ final class AppModel {
     }
 
     func startDemo() async {
+        connectionTask?.cancel()
+        connectionTask = nil
         stopArtworkWork()
         syncGeneration += 1
         isSyncing = false

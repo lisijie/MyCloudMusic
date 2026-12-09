@@ -4,6 +4,8 @@ import SynoMusicCore
 struct MiniPlayer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if let song = model.player.currentSong {
@@ -16,16 +18,13 @@ struct MiniPlayer: View {
                     model.showPlayer = true
                 } label: {
                     HStack(spacing: 10) {
-                        SongLeadingArtwork(song: song, cornerRadius: 11)
-                            .frame(width: 44, height: 44)
-                            .overlay(alignment: .bottomTrailing) {
-                                MiniPlayerSpectrum(isPlaying: model.player.isPlaying && !model.player.isBuffering)
-                                    .foregroundStyle(.white)
-                                    .padding(5)
-                                    .background(AppTheme.accent)
-                                    .clipShape(Circle())
-                                    .offset(x: 4, y: 3)
-                            }
+                        VinylRecordView(
+                            song: song,
+                            diameter: 44,
+                            isPlaying: model.player.isPlaying && !model.player.isBuffering
+                                && !reduceMotion && scenePhase == .active,
+                            showsAmbientEffects: false
+                        )
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title)
@@ -124,35 +123,6 @@ struct MiniPlayer: View {
     }
 }
 
-private struct MiniPlayerSpectrum: View {
-    let isPlaying: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-
-    private var isAnimating: Bool {
-        isPlaying && !reduceMotion && scenePhase == .active
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isAnimating)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 1) {
-                ForEach(0..<4) { index in
-                    Capsule()
-                        .frame(width: 1.5, height: barHeight(index: index, time: time))
-                }
-            }
-            .frame(width: 9, height: 9)
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func barHeight(index: Int, time: TimeInterval) -> CGFloat {
-        guard isAnimating else { return [3, 7, 5, 3][index] }
-        let wave = (sin(time * (5 + Double(index) * 0.7) + Double(index) * 1.8) + 1) / 2
-        return 2 + 7 * wave
-    }
-}
 
 struct CustomTabBar: View {
     @Binding var selection: AppModel.Tab

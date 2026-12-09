@@ -45,8 +45,7 @@ struct SongRow: View {
                     .frame(width: iconSize, height: iconSize)
                     .overlay(alignment: .bottomTrailing) {
                         if isCurrent {
-                            Image(systemName: model.player.isPlaying ? "waveform" : "pause.fill")
-                                .font(.system(size: 8, weight: .bold))
+                            PlaybackSpectrum(isPlaying: model.player.isPlaying && !model.player.isBuffering)
                                 .foregroundStyle(.white)
                                 .frame(width: 20, height: 20)
                                 .background(AppTheme.accent, in: Circle())
@@ -89,7 +88,8 @@ struct SongRow: View {
             }
 
             if isCurrent && !showCover {
-                EqualizerBars(color: model.player.isPlaying ? AppTheme.accent : AppTheme.tertiaryText(scheme))
+                PlaybackSpectrum(isPlaying: model.player.isPlaying && !model.player.isBuffering)
+                    .foregroundStyle(model.player.isPlaying ? AppTheme.accent : AppTheme.tertiaryText(scheme))
             }
 
             if showFavorite {
@@ -199,7 +199,7 @@ struct SongRow: View {
 struct SongList: View {
     let songs: [Song]
     var context: [Song]?
-    var showsIndex: Bool = true
+    var showsIndex: Bool = false
     var showAlbum: Bool = true
     var showFavorite: Bool = false
     var showMenu: Bool = true
