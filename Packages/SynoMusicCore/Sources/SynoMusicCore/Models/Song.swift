@@ -171,6 +171,31 @@ extension Song {
         return sources
     }
 
+    /// Key used to collapse the same recording that appears in more than one
+    /// library folder. Folder paths are not part of the song metadata, so two
+    /// copies of a file usually differ only by their Audio Station id.
+    /// Returns `nil` for untitled entries so distinct files without tags stay
+    /// visible instead of collapsing into one placeholder row.
+    public var duplicateKey: String? {
+        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalizedTitle.isEmpty else { return nil }
+        let normalizedArtist = effectiveArtist
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let normalizedAlbum = album
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let seconds = Int(duration.rounded())
+        return [
+            normalizedTitle,
+            normalizedArtist,
+            normalizedAlbum,
+            String(discNumber),
+            String(trackNumber),
+            String(seconds)
+        ].joined(separator: "\u{1F}")
+    }
+
     /// Filter helper used by the inline search on long lists.
     public func matches(_ keyword: String) -> Bool {
         let needle = keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

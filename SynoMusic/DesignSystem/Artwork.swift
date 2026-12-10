@@ -264,6 +264,69 @@ struct StaticArtwork: View {
     }
 }
 
+/// Circular fallback for artists without a cover. The monogram is centered in
+/// the circle so it stays readable at every avatar size instead of being
+/// clipped at the bottom-leading corner.
+struct ArtistMonogramArtwork: View {
+    let seed: UInt64
+    let title: String
+
+    private var palette: ArtworkPalette { .palette(for: seed) }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(uiColor: palette.start),
+                        Color(uiColor: palette.mid),
+                        Color(uiColor: palette.end)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                Circle()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: side * 0.9, height: side * 0.9)
+                    .blur(radius: side * 0.18)
+                    .offset(x: -side * 0.24, y: -side * 0.28)
+
+                Circle()
+                    .stroke(Color.white.opacity(0.14), lineWidth: max(1, side * 0.012))
+                    .frame(width: side * 0.62, height: side * 0.62)
+                    .offset(x: side * 0.25, y: side * 0.23)
+
+                Text(monogram)
+                    .font(.system(size: side * 0.34, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .shadow(color: .black.opacity(0.22), radius: side * 0.03, y: side * 0.012)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+
+    private var monogram: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "♪" }
+        let words = trimmed.split(whereSeparator: { $0.isWhitespace })
+        if words.count > 1,
+           let first = words[0].first,
+           first.isASCII,
+           let second = words[1].first,
+           second.isASCII {
+            return "\(first)\(second)".uppercased()
+        }
+        return String(trimmed.prefix(1)).uppercased()
+    }
+}
+
 /// Lock-screen and Dynamic Island fallback used when the NAS has no artwork.
 enum ArtworkRenderer {
     static var appIcon: UIImage { AppBrandIcon.image }

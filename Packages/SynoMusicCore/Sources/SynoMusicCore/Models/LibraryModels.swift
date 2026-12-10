@@ -124,7 +124,7 @@ public struct MusicLibrary: Codable, Sendable, Equatable {
     public var syncedAt: Date
 
     public init(songs: [Song], playlists: [Playlist], syncedAt: Date = Date()) {
-        self.songs = songs
+        self.songs = songs.deduplicatedSongs
         self.playlists = playlists
         self.syncedAt = syncedAt
     }
@@ -166,6 +166,21 @@ public struct MusicLibrary: Codable, Sendable, Equatable {
 
     public func playlist(withID id: String) -> Playlist? {
         playlists.first { $0.id == id }
+    }
+}
+
+extension Array where Element == Song {
+    /// Collapses the same file indexed from several library folders. Exact id
+    /// duplicates are dropped first; copies with different Audio Station ids
+    /// but identical metadata are then collapsed by `duplicateKey`.
+    public var deduplicatedSongs: [Song] {
+        var seenIDs = Set<String>()
+        var seenKeys = Set<String>()
+        return filter { song in
+            guard seenIDs.insert(song.id).inserted else { return false }
+            guard let key = song.duplicateKey else { return true }
+            return seenKeys.insert(key).inserted
+        }
     }
 }
 

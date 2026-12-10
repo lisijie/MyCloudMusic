@@ -121,10 +121,9 @@ struct ArtistAvatar: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                StaticArtwork(
+                ArtistMonogramArtwork(
                     seed: StableHash.seed(artist.name),
-                    title: artist.name,
-                    cornerRadius: size / 2
+                    title: artist.name
                 )
             }
         }

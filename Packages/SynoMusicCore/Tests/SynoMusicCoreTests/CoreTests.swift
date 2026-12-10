@@ -189,3 +189,58 @@ final class SongPlaybackFormatTests: XCTestCase {
         XCTAssertFalse(codecOnly.requiresServerTranscoding)
     }
 }
+
+final class LibraryDeduplicationTests: XCTestCase {
+    private func song(
+        id: String,
+        title: String = "Midnight Drive",
+        artist: String = "Neon Harbor",
+        album: String = "Midnight Drive",
+        duration: TimeInterval = 113,
+        track: Int = 1
+    ) -> Song {
+        Song(
+            id: id,
+            title: title,
+            artist: artist,
+            album: album,
+            albumArtist: artist,
+            duration: duration,
+            trackNumber: track,
+            discNumber: 1
+        )
+    }
+
+    func testCopiesFromMultipleFoldersCollapseIntoOneRow() {
+        let library = MusicLibrary(
+            songs: [
+                song(id: "shared/1.flac"),
+                song(id: "personal/1.flac"),
+                song(id: "shared/2.flac", title: "Chrome Hearts", track: 2)
+            ],
+            playlists: []
+        )
+
+        XCTAssertEqual(library.songs.map(\.id), ["shared/1.flac", "shared/2.flac"])
+        let artist = library.artists.first { $0.name == "Neon Harbor" }
+        XCTAssertEqual(artist?.songCount, 2)
+        XCTAssertEqual(library.songs(byArtistName: "Neon Harbor").map(\.id), ["shared/1.flac", "shared/2.flac"])
+    }
+
+    func testSameTitleOnDifferentAlbumsIsKept() {
+        let library = MusicLibrary(
+            songs: [
+                song(id: "studio"),
+                song(id: "live", album: "Midnight Drive (Live)")
+            ],
+            playlists: []
+        )
+
+        XCTAssertEqual(library.songs.map(\.id), ["studio", "live"])
+    }
+
+    func testDuplicateIDsAreCollapsed() {
+        let library = MusicLibrary(songs: [song(id: "same"), song(id: "same")], playlists: [])
+        XCTAssertEqual(library.songs.count, 1)
+    }
+}
