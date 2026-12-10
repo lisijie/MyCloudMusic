@@ -23,5 +23,34 @@ final class PlayerEngineCacheTests: XCTestCase {
         await fulfillment(of: [recovered], timeout: 5)
         engine.stopAndClear()
     }
+
+    @MainActor
+    func testShufflePlaybackStartsAtARandomTrack() {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("shuffle-\(UUID()).mp3")
+        let songs = (1...3).map {
+            Song(id: "\($0)", title: "Song \($0)", artist: "A", album: "B")
+        }
+        let engine = PlayerEngine(
+            resolveSource: { _ in StreamSource(url: url, cacheNamespace: "account") }
+        )
+
+        var startingIDs: Set<String> = []
+        for _ in 0..<24 {
+            engine.playShuffled(songs)
+            if let id = engine.currentSong?.id {
+                startingIDs.insert(id)
+            }
+        }
+
+        XCTAssertEqual(engine.queue.count, songs.count)
+        XCTAssertTrue(engine.queue.shuffleEnabled)
+        XCTAssertEqual(Set(engine.queue.order), Set(songs.indices))
+        XCTAssertNotEqual(
+            startingIDs, [songs[0].id],
+            "Shuffled playback should not always start with the first song"
+        )
+        engine.stopAndClear()
+    }
 }
 #endif

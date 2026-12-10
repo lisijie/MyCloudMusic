@@ -74,30 +74,15 @@ struct PlaylistsView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("歌单")
-                    .font(.system(size: 32, weight: .heavy, design: .rounded))
-                    .foregroundStyle(AppTheme.primaryText(scheme))
-                Text("收藏你的每一种心情")
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
-            }
-            Spacer()
-            Button {
-                presentCreator()
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(AppTheme.primaryText(scheme))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel("新建歌单")
-            .accessibilityIdentifier("createPlaylist")
+        VStack(alignment: .leading, spacing: 4) {
+            Text("歌单")
+                .font(.system(size: 32, weight: .heavy, design: .rounded))
+                .foregroundStyle(AppTheme.primaryText(scheme))
+            Text("收藏你的每一种心情")
+                .font(.system(size: 13))
+                .foregroundStyle(AppTheme.secondaryText(scheme))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
     }
 
@@ -181,6 +166,8 @@ struct PlaylistsView: View {
                         .foregroundStyle(AppTheme.accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("新建歌单")
+                .accessibilityIdentifier("createPlaylist")
             }
 
             if playlists.isEmpty {

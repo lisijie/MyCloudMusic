@@ -13,6 +13,10 @@ struct ArtistsView: View {
         return artists.filter { $0.name.localizedStandardContains(needle) }
     }
 
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 16), count: 3)
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16, pinnedViews: []) {
@@ -41,16 +45,8 @@ struct ArtistsView: View {
                     )
                     .padding(.top, 26)
                 } else {
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3),
-                        alignment: .leading,
-                        spacing: 24
-                    ) {
-                        ForEach(filteredArtists) { artist in
-                            artistCard(artist)
-                        }
-                    }
-                    .padding(.top, 6)
+                    artistList
+                        .padding(.top, 6)
                 }
             }
             .padding(.horizontal, 18)
@@ -68,9 +64,13 @@ struct ArtistsView: View {
             PageTitle(title: "歌手", subtitle: "\(model.artists.count) 位歌手 · 按曲库自动归档")
             Spacer()
             Button {
-                model.showSearch = true
+                Haptics.tap()
+                let next: ArtistLayout = model.artistLayout == .grid ? .list : .grid
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    model.setArtistLayout(next)
+                }
             } label: {
-                Image(systemName: "person.2.fill")
+                Image(systemName: model.artistLayout == .grid ? "list.bullet" : "square.grid.2x2.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
                     .frame(width: 36, height: 36)
@@ -78,10 +78,30 @@ struct ArtistsView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("搜索歌手")
-            .accessibilityIdentifier("artistsSearch")
+            .accessibilityLabel(model.artistLayout == .grid ? "切换为列表展示" : "切换为网格展示")
+            .accessibilityValue(model.artistLayout == .grid ? "网格" : "列表")
+            .accessibilityIdentifier("artistLayoutToggle")
         }
         .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private var artistList: some View {
+        if model.artistLayout == .grid {
+            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 24) {
+                ForEach(filteredArtists) { artist in
+                    artistCard(artist)
+                }
+            }
+            .transition(.opacity)
+        } else {
+            LazyVStack(spacing: 10) {
+                ForEach(filteredArtists) { artist in
+                    artistRow(artist)
+                }
+            }
+            .transition(.opacity)
+        }
     }
 
     private var resultCount: some View {
@@ -132,6 +152,49 @@ struct ArtistsView: View {
                     .padding(6)
                 }
                 .allowsHitTesting(true)
+        }
+    }
+
+    private func artistRow(_ artist: Artist) -> some View {
+        NavigationLink(value: Route.artist(artist)) {
+            HStack(spacing: 12) {
+                ArtistAvatar(artist: artist, size: 48)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(artist.displayName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AppTheme.primaryText(scheme))
+                        .lineLimit(1)
+                    Text("\(artist.songCount) 首歌曲")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.secondaryText(scheme))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 48)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+            .cardStyle(scheme, radius: 16)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("artistRow-\(artist.id)")
+        .overlay(alignment: .trailing) {
+            Button {
+                model.playArtist(artist)
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(AppTheme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(AppTheme.accent.opacity(0.10))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("播放\(artist.displayName)的歌曲")
+            .accessibilityIdentifier("artistListPlay-\(artist.id)")
+            .padding(.trailing, 12)
         }
     }
 }

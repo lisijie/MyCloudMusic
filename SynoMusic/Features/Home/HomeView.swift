@@ -145,7 +145,7 @@ struct HomeView: View {
     private var libraryCard: some View {
         Button {
             Haptics.tap()
-            model.playAll(model.songs)
+            model.shuffleAll()
         } label: {
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -157,7 +157,7 @@ struct HomeView: View {
                     Text("\(model.songs.count) 首歌曲 · 你的音乐库")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
-                    Label("立即播放", systemImage: "play.fill")
+                    Label("随机播放", systemImage: "shuffle")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color(hex: 0x211B1C))
                         .padding(.horizontal, 16)

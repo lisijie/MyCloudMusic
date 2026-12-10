@@ -58,6 +58,7 @@ final class AppModel {
     var showOnboarding = false
     var showQueue = false
     var appearance: Appearance = .system
+    var artistLayout: ArtistLayout = .grid
     var onlineLyricsEnabled = true
     var audioCacheLimitBytes: Int64 = AudioCache.defaultLimitBytes
     var audioCacheUsedBytes: Int64 = 0
@@ -188,6 +189,7 @@ final class AppModel {
         await audioCache.setNamespace(artworkNamespace)
         await refreshArtworkCacheState()
         appearance = preferences.appearance
+        artistLayout = preferences.artistLayout
         onlineLyricsEnabled = preferences.onlineLyricsEnabled
         searchHistory = preferences.searchHistory
         audioCacheLimitBytes = preferences.audioCacheLimitBytes
@@ -684,7 +686,11 @@ final class AppModel {
             showToast("这里还没有歌曲", icon: "music.note")
             return
         }
-        player.play(songs: songs, startingAt: 0, shuffle: shuffled)
+        if shuffled {
+            player.playShuffled(songs)
+        } else {
+            player.play(songs: songs, startingAt: 0)
+        }
     }
 
     func shuffleAll() {
@@ -698,7 +704,11 @@ final class AppModel {
                 showToast("歌单里还没有歌曲", icon: "music.note")
                 return
             }
-            player.play(songs: songs, startingAt: 0, shuffle: shuffled)
+            if shuffled {
+                player.playShuffled(songs)
+            } else {
+                player.play(songs: songs, startingAt: 0)
+            }
         }
     }
 
@@ -1362,6 +1372,12 @@ final class AppModel {
     func setAppearance(_ appearance: Appearance) {
         self.appearance = appearance
         preferences.appearance = appearance
+        savePreferences()
+    }
+
+    func setArtistLayout(_ layout: ArtistLayout) {
+        artistLayout = layout
+        preferences.artistLayout = layout
         savePreferences()
     }
 

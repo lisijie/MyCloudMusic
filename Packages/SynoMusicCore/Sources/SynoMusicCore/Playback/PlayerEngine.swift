@@ -95,6 +95,14 @@ public final class PlayerEngine {
         }
     }
 
+    /// Replaces the queue with a shuffled order and starts at a random track,
+    /// so a "shuffle all" action never introduces the first song by default.
+    public func playShuffled(_ songs: [Song]) {
+        guard let startIndex = songs.indices.randomElement() else { return }
+        queue.setQueue(songs, startingAt: startIndex, shuffle: true)
+        loadCurrent(autoPlay: true)
+    }
+
     public func togglePlayPause() {
         switch status {
         case .playing:

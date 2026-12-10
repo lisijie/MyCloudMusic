@@ -33,6 +33,11 @@ enum Appearance: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum ArtistLayout: String, Codable, CaseIterable, Sendable {
+    case grid
+    case list
+}
+
 struct AppPreferences: Codable, Equatable {
     var config: ServerConfiguration?
     var demoEnabled = false
@@ -42,6 +47,7 @@ struct AppPreferences: Codable, Equatable {
     var searchHistory: [String] = []
     var onlineLyricsEnabled = true
     var audioCacheLimitBytes: Int64 = AudioCache.defaultLimitBytes
+    var artistLayout: ArtistLayout = .grid
 
     init() {}
 
@@ -54,6 +60,7 @@ struct AppPreferences: Codable, Equatable {
         case searchHistory
         case onlineLyricsEnabled
         case audioCacheLimitBytes
+        case artistLayout
     }
 
     init(from decoder: Decoder) throws {
@@ -67,6 +74,7 @@ struct AppPreferences: Codable, Equatable {
         onlineLyricsEnabled = try container.decodeIfPresent(Bool.self, forKey: .onlineLyricsEnabled) ?? true
         audioCacheLimitBytes = try container.decodeIfPresent(Int64.self, forKey: .audioCacheLimitBytes)
             ?? AudioCache.defaultLimitBytes
+        artistLayout = try container.decodeIfPresent(ArtistLayout.self, forKey: .artistLayout) ?? .grid
     }
 
     func encode(to encoder: Encoder) throws {
@@ -79,6 +87,7 @@ struct AppPreferences: Codable, Equatable {
         try container.encode(searchHistory, forKey: .searchHistory)
         try container.encode(onlineLyricsEnabled, forKey: .onlineLyricsEnabled)
         try container.encode(audioCacheLimitBytes, forKey: .audioCacheLimitBytes)
+        try container.encode(artistLayout, forKey: .artistLayout)
     }
 }
 

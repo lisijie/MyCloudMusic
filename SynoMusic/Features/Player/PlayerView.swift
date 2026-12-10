@@ -21,97 +21,108 @@ struct PlayerView: View {
     @State private var scrubFraction: Double = 0
     @State private var trackTransitionDirection: CGFloat = 1
     @GestureState private var cardDragOffset: CGFloat = 0
+    @GestureState private var dismissDragOffset: CGFloat = 0
 
     var body: some View {
         @Bindable var model = model
-        return GeometryReader { geometry in
-            let song = model.player.currentSong
-            ZStack {
-                if let song {
-                    VStack(spacing: 0) {
-                        topBar(song)
-                            .padding(.horizontal, Layout.navigationInset)
-                            .padding(.top, 12)
+        return ZStack {
+            // The backdrop gets its own full-bleed reader so the gradient and
+            // blurred artwork reach the status bar and the home-indicator strip
+            // instead of stopping at the safe-area boundary.
+            GeometryReader { fullGeometry in
+                background(for: model.player.currentSong, size: fullGeometry.size)
+            }
+            .ignoresSafeArea()
 
-                        Spacer(minLength: 10)
+            GeometryReader { geometry in
+                let song = model.player.currentSong
+                ZStack {
+                    if let song {
+                        VStack(spacing: 0) {
+                            topBar(song)
+                                .padding(.horizontal, Layout.navigationInset)
+                                .padding(.top, 12)
 
-                        Group {
-                            if showLyrics {
-                                LyricsPane(
-                                    lyrics: model.currentLyrics,
-                                    source: model.lyricsSource,
-                                    onlineLookupEnabled: model.onlineLyricsEnabled,
-                                    isLoading: model.lyricsLoading,
-                                    currentTime: model.player.currentTime,
-                                    onSeek: { model.player.seek(to: $0) },
-                                    onDismiss: { showLyrics = false }
-                                )
-                                .transition(.opacity.combined(with: .move(edge: .trailing)))
-                            } else {
-                                artworkView(song: song, size: geometry.size)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { showLyrics = true }
-                                    .accessibilityAddTraits(.isButton)
-                                    .accessibilityLabel("显示歌词")
-                                    .accessibilityIdentifier("vinylLyricsToggle")
-                                    .transition(.opacity.combined(with: .move(edge: .leading)))
+                            Spacer(minLength: 10)
+
+                            Group {
+                                if showLyrics {
+                                    LyricsPane(
+                                        lyrics: model.currentLyrics,
+                                        source: model.lyricsSource,
+                                        onlineLookupEnabled: model.onlineLyricsEnabled,
+                                        isLoading: model.lyricsLoading,
+                                        currentTime: model.player.currentTime,
+                                        onSeek: { model.player.seek(to: $0) },
+                                        onDismiss: { showLyrics = false }
+                                    )
+                                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                                } else {
+                                    artworkView(song: song, size: geometry.size)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { showLyrics = true }
+                                        .accessibilityAddTraits(.isButton)
+                                        .accessibilityLabel("显示歌词")
+                                        .accessibilityIdentifier("vinylLyricsToggle")
+                                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                                }
+                            }
+                            .id(song.id)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: max(0, min(geometry.size.width - 64, 340)))
+                            .contentShape(Rectangle())
+                            .offset(x: cardDragOffset)
+                            .scaleEffect(1 - min(abs(cardDragOffset) / max(geometry.size.width, 1) * 0.10, 0.05))
+                            .rotation3DEffect(
+                                .degrees(Double(cardDragOffset / max(geometry.size.width, 1)) * 4),
+                                axis: (x: 0, y: 1, z: 0),
+                                perspective: 0.25
+                            )
+                            .transition(trackCardTransition)
+                            .simultaneousGesture(trackSwipeGesture)
+                            .animation(.easeInOut(duration: 0.28), value: showLyrics)
+
+                            Spacer(minLength: 8)
+
+                            if !showLyrics {
+                                currentLyricLine
+                                    .padding(.horizontal, Layout.contentInset)
+                                    .padding(.bottom, 4)
+                            }
+
+                            songInfo(song)
+                                .padding(.horizontal, Layout.contentInset)
+                                .padding(.top, showLyrics ? 8 : 0)
+
+                            progressBar(song)
+                                .padding(.horizontal, Layout.contentInset)
+                                .padding(.top, 10)
+
+                            controls
+                                .padding(.horizontal, Layout.controlInset)
+                                .padding(.top, 10)
+                                .padding(.bottom, Layout.controlsBottomInset)
+                        }
+                        .overlay(alignment: .top) {
+                            if case .failed(let message) = model.player.status {
+                                errorBanner(message)
+                                    .padding(.horizontal, Layout.contentInset)
+                                    .padding(.top, 82)
+                                    .transition(.move(edge: .top).combined(with: .opacity))
                             }
                         }
-                        .id(song.id)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: max(0, min(geometry.size.width - 64, 340)))
-                        .contentShape(Rectangle())
-                        .offset(x: cardDragOffset)
-                        .scaleEffect(1 - min(abs(cardDragOffset) / max(geometry.size.width, 1) * 0.10, 0.05))
-                        .rotation3DEffect(
-                            .degrees(Double(cardDragOffset / max(geometry.size.width, 1)) * 4),
-                            axis: (x: 0, y: 1, z: 0),
-                            perspective: 0.25
-                        )
-                        .transition(trackCardTransition)
-                        .simultaneousGesture(trackSwipeGesture)
-                        .animation(.easeInOut(duration: 0.28), value: showLyrics)
-
-                        Spacer(minLength: 8)
-
-                        if !showLyrics {
-                            currentLyricLine
-                                .padding(.horizontal, Layout.contentInset)
-                                .padding(.bottom, 4)
-                        }
-
-                        songInfo(song)
-                            .padding(.horizontal, Layout.contentInset)
-                            .padding(.top, showLyrics ? 8 : 0)
-
-                        progressBar(song)
-                            .padding(.horizontal, Layout.contentInset)
-                            .padding(.top, 10)
-
-                        controls
-                            .padding(.horizontal, Layout.controlInset)
-                            .padding(.top, 10)
-                            .padding(.bottom, Layout.controlsBottomInset)
+                        .animation(.easeInOut(duration: 0.22), value: model.player.status)
+                    } else {
+                        emptyState
                     }
-                    .overlay(alignment: .top) {
-                        if case .failed(let message) = model.player.status {
-                            errorBanner(message)
-                                .padding(.horizontal, Layout.contentInset)
-                                .padding(.top, 82)
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                    }
-                    .animation(.easeInOut(duration: 0.22), value: model.player.status)
-                } else {
-                    emptyState
                 }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            // Oversized artwork must not participate in the controls' layout.
-            .background {
-                background(for: song, size: geometry.size)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .offset(y: dismissDragOffset)
+                .scaleEffect(1 - min(dismissDragOffset / max(geometry.size.height, 1), 0.06))
             }
         }
+        .background(Color(hex: 0x050506))
+        .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.9), value: dismissDragOffset)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $model.showQueue) {
             QueueView()
@@ -124,6 +135,7 @@ struct PlayerView: View {
             isScrubbing = false
             scrubFraction = 0
         }
+        .simultaneousGesture(dismissGesture)
     }
 
     // MARK: - Background
@@ -132,6 +144,9 @@ struct PlayerView: View {
         let seed = song?.visualSeed ?? 0
         let palette = ArtworkPalette.palette(for: seed)
         return ZStack {
+            // Opaque base so no window colour can peek through at the edges.
+            Color(hex: 0x050506)
+
             LinearGradient(
                 colors: [
                     Color(uiColor: palette.mid).opacity(0.55),
@@ -146,7 +161,7 @@ struct PlayerView: View {
                 Image(uiImage: artwork)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: size.width * 1.08, height: size.height * 1.08)
+                    .frame(width: size.width * 1.35, height: size.height * 1.35)
                     .blur(radius: 70)
                     .opacity(0.36)
             }
@@ -165,7 +180,32 @@ struct PlayerView: View {
 
             Color.black.opacity(0.20)
         }
-        .ignoresSafeArea()
+    }
+
+    // MARK: - Dismiss gesture
+
+    /// Swipe down anywhere on the player to collapse it back into the mini
+    /// player, matching the standard music-app interaction. Lyrics are excluded
+    /// so their scroll view keeps its own vertical gesture.
+    private var dismissGesture: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .updating($dismissDragOffset) { value, offset, _ in
+                guard !showLyrics else { return }
+                let translation = value.translation
+                guard translation.height > 0,
+                      translation.height > abs(translation.width) * 1.2 else { return }
+                offset = translation.height
+            }
+            .onEnded { value in
+                guard !showLyrics else { return }
+                let translation = value.translation
+                guard translation.height > 0,
+                      translation.height > abs(translation.width) * 1.2 else { return }
+                let projected = value.predictedEndTranslation.height
+                guard translation.height > 110 || projected > 220 else { return }
+                Haptics.tap()
+                dismiss()
+            }
     }
 
     // MARK: - Top bar
@@ -231,6 +271,9 @@ struct PlayerView: View {
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 40).onEnded { value in
+                // While lyrics are shown the global swipe-down handler is
+                // disabled, so the top bar keeps its own collapse gesture.
+                guard showLyrics else { return }
                 if value.translation.height > 90, abs(value.translation.width) < 100 {
                     dismiss()
                 }
