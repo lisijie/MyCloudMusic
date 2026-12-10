@@ -1,5 +1,6 @@
 import SwiftUI
 import SynoMusicCore
+import UIKit
 
 struct SectionHeader: View {
     let title: String
@@ -86,7 +87,9 @@ struct InlineSearchField: View {
                 .onSubmit { onSubmit?() }
             if !text.isEmpty {
                 Button {
+                    let keepFocus = focused
                     text = ""
+                    if keepFocus { focused = true }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(AppTheme.tertiaryText(scheme))
@@ -335,5 +338,106 @@ struct PlaybackSpectrum: View {
         guard isAnimating else { return [3, 7, 5, 3][index] }
         let wave = (sin(time * (5 + Double(index) * 0.7) + Double(index) * 1.8) + 1) / 2
         return 2 + 7 * wave
+    }
+}
+
+// MARK: - Keyboard dismissal
+
+/// Resigns the keyboard when the user taps anywhere outside a text input.
+///
+/// SwiftUI text fields don't lose focus on an outside tap by default. A plain
+/// `.onTapGesture` on a container would also fire when tapping the field
+/// itself, so this installs a non-blocking tap recognizer on the hosting window
+/// and skips touches that land on a text input.
+struct KeyboardDismissObserver: UIViewRepresentable {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> HostView {
+        let view = HostView()
+        view.isUserInteractionEnabled = false
+        context.coordinator.hostView = view
+        view.onWindowChange = { [weak view, weak coordinator = context.coordinator] in
+            guard let view, let coordinator else { return }
+            coordinator.install(on: view.window)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: HostView, context: Context) {
+        context.coordinator.hostView = uiView
+        context.coordinator.install(on: uiView.window)
+    }
+
+    static func dismantleUIView(_ uiView: HostView, coordinator: Coordinator) {
+        coordinator.removeRecognizer()
+    }
+
+    final class HostView: UIView {
+        var onWindowChange: (() -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onWindowChange?()
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var hostView: UIView?
+        private weak var installedWindow: UIWindow?
+        private var recognizer: UITapGestureRecognizer?
+
+        func install(on window: UIWindow?) {
+            guard let window else { return }
+            if installedWindow === window, recognizer?.view === window { return }
+            removeRecognizer()
+            let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            installedWindow = window
+            recognizer = tap
+        }
+
+        func removeRecognizer() {
+            if let recognizer {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+            }
+            recognizer = nil
+            installedWindow = nil
+        }
+
+        @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard let window = gesture.view else { return }
+            let location = gesture.location(in: window)
+            if let hit = window.hitTest(location, with: nil), Self.isTextInput(hit) {
+                return
+            }
+            window.endEditing(true)
+        }
+
+        private static func isTextInput(_ view: UIView) -> Bool {
+            var candidate: UIView? = view
+            while let current = candidate {
+                if current is UITextField || current is UITextView || current is UISearchBar {
+                    return true
+                }
+                candidate = current.superview
+            }
+            return false
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+    }
+}
+
+extension View {
+    /// Dismisses the keyboard when tapping anywhere outside an input field.
+    func dismissKeyboardOnTapOutside() -> some View {
+        background(KeyboardDismissObserver())
     }
 }

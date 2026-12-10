@@ -43,6 +43,7 @@ struct SearchView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .dismissKeyboardOnTapOutside()
     }
 
     private var searchBar: some View {
@@ -64,7 +65,9 @@ struct SearchView: View {
                     }
                 if !query.isEmpty {
                     Button {
+                        let keepFocus = focused
                         query = ""
+                        if keepFocus { focused = true }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(AppTheme.tertiaryText(scheme))

@@ -78,6 +78,7 @@ struct ServerLoginView: View {
             .onAppear(perform: prefill)
         }
         .presentationDragIndicator(.visible)
+        .dismissKeyboardOnTapOutside()
     }
 
     private var header: some View {

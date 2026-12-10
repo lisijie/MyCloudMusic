@@ -6,6 +6,7 @@ struct MiniPlayer: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showQueue = false
 
     var body: some View {
         if let song = model.player.currentSong {
@@ -64,11 +65,8 @@ struct MiniPlayer: View {
                 .accessibilityIdentifier("miniPlayerPlay")
 
                 Button {
-                    model.showPlayer = true
-                    Task {
-                        try? await Task.sleep(nanoseconds: 350_000_000)
-                        model.showQueue = true
-                    }
+                    Haptics.tap()
+                    showQueue = true
                 } label: {
                     Image(systemName: "list.bullet")
                         .font(.system(size: 16, weight: .semibold))
@@ -111,6 +109,10 @@ struct MiniPlayer: View {
                 } label: {
                     Label("停止播放", systemImage: "stop.fill")
                 }
+            }
+            .sheet(isPresented: $showQueue) {
+                QueueView()
+                    .environment(model)
             }
         }
     }

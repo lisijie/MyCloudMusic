@@ -46,6 +46,10 @@ struct RootView: View {
             BottomChrome(selection: selection)
         }
         .background(AppTheme.background(scheme).ignoresSafeArea())
+        // The keyboard should cover the tab bar and mini player instead of
+        // pushing them above itself. Sheets (search, login, alerts) are
+        // separate presentations and still avoid the keyboard on their own.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .tint(AppTheme.accent)
         .overlay(alignment: .top) {
             if let toast = model.toast {
@@ -86,6 +90,7 @@ struct RootView: View {
         .onChange(of: model.showPlayer) { _, shown in
             if !shown { model.showQueue = false }
         }
+        .dismissKeyboardOnTapOutside()
     }
 }
 

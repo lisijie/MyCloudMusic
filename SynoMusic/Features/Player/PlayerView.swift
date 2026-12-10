@@ -283,42 +283,49 @@ struct PlayerView: View {
 
     // MARK: - Artwork
 
+    /// How far the record travels while sliding out of / into the screen. It
+    /// only needs to be wider than any iPhone so the card fully leaves view.
+    private static let trackSlideDistance: CGFloat = 520
+
     private var trackSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 12)
             .updating($cardDragOffset) { value, offset, _ in
                 let horizontal = value.translation.width
                 let vertical = value.translation.height
                 guard abs(horizontal) > 16, abs(horizontal) > abs(vertical) * 1.25 else { return }
-                offset = max(-28, min(28, horizontal * 0.18))
+                offset = max(-56, min(56, horizontal * 0.35))
             }
             .onEnded { value in
                 let horizontal = value.translation.width
                 let vertical = value.translation.height
                 guard abs(horizontal) >= 52, abs(horizontal) > abs(vertical) * 1.25 else { return }
                 Haptics.tap()
-                let movesForward = horizontal < 0
-                trackTransitionDirection = movesForward ? 1 : -1
-                withAnimation(.spring(response: 0.44, dampingFraction: 0.86)) {
-                    if movesForward {
-                        model.player.next()
-                    } else {
-                        model.player.skipToPrevious()
-                    }
-                }
+                switchTrack(forward: horizontal < 0)
             }
     }
 
     private var trackCardTransition: AnyTransition {
-        let distance: CGFloat = 36
+        let distance = Self.trackSlideDistance
         let insertionX = trackTransitionDirection > 0 ? distance : -distance
         return .asymmetric(
-            insertion: .offset(x: insertionX)
-                .combined(with: .opacity)
-                .combined(with: .scale(scale: 0.96)),
+            insertion: .offset(x: insertionX),
             removal: .offset(x: -insertionX)
-                .combined(with: .opacity)
-                .combined(with: .scale(scale: 0.96))
         )
+    }
+
+    /// Moves to the adjacent track and animates the record out in the swipe
+    /// direction while the next record enters from the opposite edge.
+    private func switchTrack(forward: Bool) {
+        let canSwitch = forward ? model.player.hasNext : model.player.hasPrevious
+        guard canSwitch else { return }
+        trackTransitionDirection = forward ? 1 : -1
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            if forward {
+                model.player.next()
+            } else {
+                model.player.skipToPrevious()
+            }
+        }
     }
 
     private func artworkView(song: Song, size: CGSize) -> some View {
@@ -510,7 +517,11 @@ struct PlayerView: View {
 
             Button {
                 Haptics.tap()
-                model.player.previous()
+                if model.player.currentTime > 3 {
+                    model.player.seek(to: 0)
+                } else {
+                    switchTrack(forward: false)
+                }
             } label: {
                 Image(systemName: "backward.fill")
                     .font(.system(size: 26, weight: .medium))
@@ -550,7 +561,7 @@ struct PlayerView: View {
 
             Button {
                 Haptics.tap()
-                model.player.next()
+                switchTrack(forward: true)
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.system(size: 26, weight: .medium))
