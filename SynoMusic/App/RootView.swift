@@ -19,15 +19,31 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
 
-        ModuleContainer(selection: $model.selectedTab, resetIDs: moduleResetIDs)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomChrome(selection: Binding(
-                get: { model.selectedTab },
-                set: { tab in
-                    moduleResetIDs[tab] = UUID()
-                    model.selectedTab = tab
+        let selection = Binding(
+            get: { model.selectedTab },
+            set: { tab in
+                moduleResetIDs[tab] = UUID()
+                model.selectedTab = tab
+            }
+        )
+
+        // Reserve only the tab bar. The mini player floats above page content.
+        VStack(spacing: 0) {
+            ModuleContainer(selection: $model.selectedTab, resetIDs: moduleResetIDs)
+                .overlay(alignment: .bottom) {
+                    if model.player.currentSong != nil {
+                        MiniPlayer()
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
-            ))
+                .animation(
+                    .spring(response: 0.34, dampingFraction: 0.86),
+                    value: model.player.currentSong?.id
+                )
+
+            BottomChrome(selection: selection)
         }
         .background(AppTheme.background(scheme).ignoresSafeArea())
         .tint(AppTheme.accent)

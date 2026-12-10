@@ -323,6 +323,41 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab-home"].isSelected)
     }
 
+    func testLastSongClearsBottomChromeWhenScrolledToBottom() throws {
+        assertLastSongClearsBottomChrome(snapshotName: "19-all-songs-bottom-clearance")
+    }
+
+    func testLastSongClearsBottomChromeWithMiniPlayer() throws {
+        app.terminate()
+        app.launchArguments = ["-demo", "-autoplay"]
+        app.launch()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["openPlayerButton"].waitForExistence(timeout: 20)
+        )
+
+        assertLastSongClearsBottomChrome(snapshotName: "20-all-songs-bottom-clearance-mini-player")
+    }
+
+    private func assertLastSongClearsBottomChrome(snapshotName: String) {
+        XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
+        app.buttons["homeAllSongs"].tap()
+        XCTAssertTrue(app.navigationBars["全部歌曲"].waitForExistence(timeout: 10))
+
+        let lastSong = app.descendants(matching: .any)["songRow-demo-15"]
+        for _ in 0..<6 {
+            app.swipeUp()
+        }
+
+        XCTAssertTrue(lastSong.waitForExistence(timeout: 5))
+        XCTAssertTrue(lastSong.isHittable, "The final row should not be covered by the global bottom chrome")
+        XCTAssertLessThanOrEqual(
+            lastSong.frame.maxY,
+            app.buttons["tab-home"].frame.minY,
+            "Scrollable content must end above the global bottom chrome"
+        )
+        snap(snapshotName)
+    }
+
     func testDetailSwipeDoesNotSwitchModule() throws {
         XCTAssertTrue(app.staticTexts["你的云端声场"].waitForExistence(timeout: 20))
         app.buttons["tab-playlists"].tap()

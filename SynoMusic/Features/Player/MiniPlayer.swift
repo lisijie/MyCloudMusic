@@ -186,21 +186,12 @@ struct CustomTabBar: View {
 
 struct BottomChrome: View {
     @Binding var selection: AppModel.Tab
-    @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(spacing: 8) {
-            if model.player.currentSong != nil {
-                MiniPlayer()
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            CustomTabBar(selection: $selection)
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, -4)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: model.player.currentSong?.id)
+        CustomTabBar(selection: $selection)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, -4)
     }
 }
 
