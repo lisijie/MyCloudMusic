@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
 	<key>CFBundleDisplayName</key>
-	<string>汐音</string>
+	<string>纳米音乐</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -37,7 +37,7 @@
 		<string>_https._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>汐音需要访问局域网中的群晖 NAS，以串流你的音乐。</string>
+	<string>纳米音乐需要访问局域网中的群晖 NAS，以串流你的音乐。</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIBackgroundModes</key>

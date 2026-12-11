@@ -433,7 +433,7 @@ struct ProfileView: View {
                 Button {
                     showAbout = true
                 } label: {
-                    row(icon: "info.circle", title: "关于汐音", detail: "版本 \(appVersion)", showsChevron: true)
+                    row(icon: "info.circle", title: "关于纳米音乐", detail: "版本 \(appVersion)", showsChevron: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -581,7 +581,7 @@ struct ProfileView: View {
 
     private var footer: some View {
         VStack(spacing: 4) {
-            Text("汐音 · 你的群晖私有云音乐")
+            Text("纳米音乐 · 你的群晖私有云音乐")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AppTheme.tertiaryText(scheme))
             Text("非官方客户端，与群晖科技（Synology）无关联")
@@ -718,12 +718,12 @@ struct AboutView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 14) {
-                        AppBrandIconView(cornerRadius: 24)
-                            .frame(width: 82, height: 82)
+                        Image("BrandLockup")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 216)
+                            .accessibilityLabel("纳米音乐")
                         VStack(spacing: 4) {
-                            Text("汐音")
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
-                                .foregroundStyle(AppTheme.primaryText(scheme))
                             Text("版本 1.0.0")
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))

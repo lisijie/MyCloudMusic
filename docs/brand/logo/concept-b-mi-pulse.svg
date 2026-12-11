@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">纳米音乐 — 米字脉冲</title>
+  <g id="symbol" fill="#111111">
+    <rect x="42" y="115" width="172" height="26"/>
+    <rect x="115" y="42" width="26" height="172"/>
+    <path d="M137.2 137.2 L190.9 83.5 L172.5 65.1 L118.8 118.8 Z"/>
+    <path d="M137.2 118.8 L83.5 65.1 L65.1 83.5 L118.8 137.2 Z"/>
+    <path d="M118.8 137.2 L172.5 190.9 L190.9 172.5 L137.2 118.8 Z"/>
+    <path d="M118.8 118.8 L65.1 172.5 L83.5 190.9 L137.2 137.2 Z"/>
+  </g>
+</svg>

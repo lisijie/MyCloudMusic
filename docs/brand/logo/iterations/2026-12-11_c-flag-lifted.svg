@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>c3.svg</title>
+  <g fill="#111111">
+    <path d="M71 135 A 24 24 0 0 1 119 111 A 24 24 0 0 1 167 135 L 119 207 Z"/>
+    <rect x="139" y="49" width="28" height="86"/>
+    <path d="M145.22 66.78 L177.22 98.78 L192.78 83.22 L160.78 51.22 Z"/>
+  </g>
+</svg>

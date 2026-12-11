@@ -31,16 +31,12 @@ struct WelcomeView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 40)
 
-                AppBrandIconView(cornerRadius: 28)
-                    .frame(width: 96, height: 96)
-                    .shadow(color: AppTheme.accent.opacity(0.45), radius: 30, y: 12)
-                .scaleEffect(appeared ? 1 : 0.85)
-
-                Text("汐音")
-                    .font(.system(size: 42, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.top, 26)
-                    .tracking(4)
+                Image("BrandLockup")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 276)
+                    .scaleEffect(appeared ? 1 : 0.92)
+                    .accessibilityLabel("纳米音乐")
 
                 Text("把群晖里的音乐，装进口袋")
                     .font(.system(size: 15, weight: .medium))
