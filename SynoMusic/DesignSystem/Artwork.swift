@@ -6,76 +6,11 @@ import UIKit
 /// lock-screen fallback artwork, and the system Now Playing presentation.
 enum AppBrandIcon {
     static let image: UIImage = {
-        if let icon = UIImage(named: "AppIcon"),
-           max(icon.size.width, icon.size.height) >= 512 {
-            return icon
+        guard let icon = UIImage(named: "AppBrandMark") else {
+            preconditionFailure("AppBrandMark image asset is missing")
         }
-        return renderFallback(size: CGSize(width: 1024, height: 1024))
+        return icon
     }()
-
-    private static func renderFallback(size: CGSize) -> UIImage {
-        let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.image { context in
-            let bounds = CGRect(origin: .zero, size: size)
-            let colors = [
-                UIColor(red: 0.91, green: 0.35, blue: 0.40, alpha: 1).cgColor,
-                UIColor(red: 0.53, green: 0.07, blue: 0.15, alpha: 1).cgColor
-            ] as CFArray
-            let gradient = CGGradient(
-                colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                colors: colors,
-                locations: [0, 1]
-            )!
-            context.cgContext.drawLinearGradient(
-                gradient,
-                start: .zero,
-                end: CGPoint(x: size.width, y: size.height),
-                options: []
-            )
-
-            let center = CGPoint(x: size.width * 0.55, y: size.height * 0.52)
-            context.cgContext.setStrokeColor(UIColor.white.withAlphaComponent(0.10).cgColor)
-            for factor in [0.18, 0.29, 0.40, 0.51] {
-                let radius = size.width * factor
-                context.cgContext.setLineWidth(max(1.5, size.width * 0.003))
-                context.cgContext.strokeEllipse(
-                    in: CGRect(
-                        x: center.x - radius,
-                        y: center.y - radius,
-                        width: radius * 2,
-                        height: radius * 2
-                    )
-                )
-            }
-
-            let bars: [(CGFloat, CGFloat)] = [
-                (0.286, 0.155),
-                (0.374, 0.220),
-                (0.462, 0.440),
-                (0.550, 0.320),
-                (0.638, 0.160)
-            ]
-            let barWidth = size.width * 0.058
-            let centerY = size.height * 0.505
-            context.cgContext.setFillColor(
-                UIColor(red: 1, green: 0.96, blue: 0.91, alpha: 1).cgColor
-            )
-            for (xFactor, heightFactor) in bars {
-                let height = size.height * heightFactor
-                let rect = CGRect(
-                    x: size.width * xFactor - barWidth / 2,
-                    y: centerY - height / 2,
-                    width: barWidth,
-                    height: height
-                )
-                UIBezierPath(roundedRect: rect, cornerRadius: barWidth / 2).fill()
-            }
-
-            context.cgContext.setStrokeColor(UIColor.black.withAlphaComponent(0.08).cgColor)
-            context.cgContext.setLineWidth(3)
-            context.cgContext.stroke(bounds.insetBy(dx: 1.5, dy: 1.5))
-        }
-    }
 }
 
 struct AppBrandIconView: View {

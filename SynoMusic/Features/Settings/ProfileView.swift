@@ -718,12 +718,14 @@ struct AboutView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 14) {
-                        Image("BrandLockup")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 216)
-                            .accessibilityLabel("纳米音乐")
+                        AppBrandIconView(cornerRadius: 20)
+                            .frame(width: 88, height: 88)
+                            .accessibilityHidden(true)
+
                         VStack(spacing: 4) {
+                            Text("纳米音乐")
+                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .foregroundStyle(AppTheme.primaryText(scheme))
                             Text("版本 1.0.0")
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))

@@ -1,0 +1,8 @@
+{
+  "images" : [
+    { "filename" : "AppBrandMark-280.png", "idiom" : "universal", "scale" : "1x" },
+    { "filename" : "AppBrandMark-560.png", "idiom" : "universal", "scale" : "2x" },
+    { "filename" : "AppBrandMark-840.png", "idiom" : "universal", "scale" : "3x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}

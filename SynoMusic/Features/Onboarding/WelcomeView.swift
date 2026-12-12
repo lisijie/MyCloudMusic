@@ -31,12 +31,18 @@ struct WelcomeView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 40)
 
-                Image("BrandLockup")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 276)
-                    .scaleEffect(appeared ? 1 : 0.92)
-                    .accessibilityLabel("纳米音乐")
+                VStack(spacing: 12) {
+                    AppBrandIconView(cornerRadius: 26)
+                        .frame(width: 112, height: 112)
+                        .shadow(color: AppTheme.accent.opacity(0.28), radius: 24, y: 12)
+
+                    Text("纳米音乐")
+                        .font(.system(size: 27, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+                .scaleEffect(appeared ? 1 : 0.92)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("纳米音乐")
 
                 Text("把群晖里的音乐，装进口袋")
                     .font(.system(size: 15, weight: .medium))
@@ -48,7 +54,7 @@ struct WelcomeView: View {
                     feature(icon: "waveform.badge.magnifyingglass", title: "直接串流原始音质", detail: "FLAC / ALAC / MP3，从 NAS 到耳朵")
                     feature(icon: "lock.shield", title: "数据只属于你", detail: "音频不经过第三方服务器")
                 }
-                .padding(.top, 42)
+                .padding(.top, 34)
                 .padding(.horizontal, 36)
 
                 Spacer(minLength: 30)
