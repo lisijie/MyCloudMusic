@@ -157,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "POST":
             length = int(self.headers.get("Content-Length", "0"))
             body = self.rfile.read(length).decode("utf-8")
-            for key, values in parse_qs(body).items():
+            for key, values in parse_qs(body, keep_blank_values=True).items():
                 params[key] = values[-1]
 
         api = params.get("api", "")
@@ -212,6 +212,12 @@ class Handler(BaseHTTPRequestHandler):
         if api == "SYNO.AudioStation.Playlist" and method == "list":
             return ok({"total": len(PLAYLISTS), "playlists": PLAYLISTS})
 
+        if api == "SYNO.AudioStation.Playlist" and method == "create":
+            playlist_id = str(max(map(int, PLAYLIST_SONGS), default=0) + 1)
+            PLAYLISTS.append({"id": playlist_id, "name": params.get("name", ""), "song_count": 0})
+            PLAYLIST_SONGS[playlist_id] = []
+            return ok({"id": playlist_id})
+
         if api == "SYNO.AudioStation.Playlist" and method == "getinfo":
             playlist_id = params.get("id")
             if playlist_id not in PLAYLIST_SONGS:
@@ -219,13 +225,38 @@ class Handler(BaseHTTPRequestHandler):
             playlist = next(item for item in PLAYLISTS if item["id"] == playlist_id)
             return ok({"playlist": {**playlist, "songs": PLAYLIST_SONGS[playlist_id]}})
 
+        if api == "SYNO.AudioStation.Playlist" and method in {"rename", "updatesongs", "delete"}:
+            playlist_id = params.get("id")
+            playlist = next((item for item in PLAYLISTS if item["id"] == playlist_id), None)
+            if playlist is None:
+                return error(101)
+            if method == "rename":
+                playlist["name"] = params.get("name", "")
+            elif method == "delete":
+                PLAYLISTS.remove(playlist)
+                del PLAYLIST_SONGS[playlist_id]
+            else:
+                by_id = {song["id"]: song for song in SONGS}
+                try:
+                    songs = [by_id[song_id] for song_id in params["songs"].split(",") if song_id]
+                    offset = int(params["offset"])
+                    limit = int(params["limit"])
+                except (KeyError, ValueError):
+                    return error(101)
+                current = PLAYLIST_SONGS[playlist_id]
+                if offset == -1:
+                    offset = len(current)
+                current[offset:offset + limit] = songs
+                playlist["song_count"] = len(current)
+            return ok({})
+
         if api == "SYNO.AudioStation.Lyrics" and method == "getlyrics":
             return ok({"lyrics": LYRICS})
 
-        if api == "SYNO.AudioStation.Cover" and method == "getsongcover":
+        if api == "SYNO.AudioStation.Cover" and method in {"getsongcover", "getcover"}:
             return response(COVER_PNG, content_type="image/png")
 
-        if api == "SYNO.AudioStation.Stream" and method == "stream":
+        if api == "SYNO.AudioStation.Stream" and method in {"stream", "transcode"}:
             return response(STREAM_WAV, content_type="audio/wav")
 
         return error(103)

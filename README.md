@@ -182,18 +182,9 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - **封面**：自定义 `CoverImageCache`（内存 + URLCache）；无封面时根据歌曲信息生成渐变封面。
 - **歌词**：Audio Station `getlyrics` 优先；缺词时可选查询 LRCLIB，按标题、歌手、专辑与时长匹配，偏好同步 LRC，并缓存到 `Application Support/SynoMusic/online-lyrics-cache.json`。解析器支持多时间戳、offset 与纯文本歌词。
 
-### 使用的 Audio Station 接口
+### 群晖接口
 
-| 接口 | 用途 |
-| --- | --- |
-| `SYNO.API.Info` | 发现 API 路径与版本 |
-| `SYNO.API.Auth` | 登录 / 退出（含 OTP） |
-| `SYNO.AudioStation.Song` | 分页歌曲列表 |
-| `SYNO.AudioStation.Playlist` | 歌单列表 / 歌单歌曲 / 自建歌单同步 |
-| `SYNO.AudioStation.Lyrics` | LRC 歌词 |
-| `SYNO.AudioStation.Cover` | 歌曲封面 |
-| `SYNO.AudioStation.Stream` | 原始音频流 |
-| `SYNO.AudioStation.Info` | 服务端描述信息 |
+DSM 登录、曲库、歌单、媒体和 QuickConnect 的请求参数与返回字段见 [群晖接口文档](docs/synology-api.md)。
 
 ## 群晖侧准备
 
