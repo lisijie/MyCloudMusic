@@ -309,7 +309,8 @@ public actor SynologyClient {
             api: AudioStationAPI.lyrics,
             method: "getlyrics",
             version: resolvedVersion(AudioStationDefaults.lyricsVersion, for: AudioStationAPI.lyrics),
-            parameters: ["id": songID]
+            parameters: ["id": songID],
+            timeout: 4
         )
         return SynologyParser.parseLyrics(from: data)
     }
@@ -471,7 +472,8 @@ public actor SynologyClient {
         httpMethod: HTTPMethod = .get,
         authenticated: Bool = true,
         urlSession: URLSession? = nil,
-        configuration: ServerConfiguration? = nil
+        configuration: ServerConfiguration? = nil,
+        timeout: TimeInterval = 60
     ) async throws -> JSONPayload {
         let configuration = configuration ?? self.configuration
         let session = urlSession ?? self.session
@@ -501,7 +503,7 @@ public actor SynologyClient {
 
         var request = URLRequest(url: url)
         request.httpMethod = httpMethod.rawValue
-        request.timeoutInterval = 60
+        request.timeoutInterval = timeout
         for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }

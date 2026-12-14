@@ -49,7 +49,6 @@ struct PlayerView: View {
                                 if showLyrics {
                                     LyricsPane(
                                         lyrics: model.currentLyrics,
-                                        source: model.lyricsSource,
                                         onlineLookupEnabled: model.onlineLyricsEnabled,
                                         isLoading: model.lyricsLoading,
                                         currentTime: model.player.currentTime,
@@ -235,6 +234,12 @@ struct PlayerView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.30))
                     .lineLimit(1)
+                if let lyricsSourceLabel {
+                    Text(lyricsSourceLabel)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.42))
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity)
 
@@ -399,7 +404,7 @@ struct PlayerView: View {
                 Text(" ")
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: 13))
         .frame(height: 18)
         .frame(maxWidth: .infinity)
     }
@@ -644,6 +649,17 @@ struct PlayerView: View {
         return "离线播放"
     }
 
+    private var lyricsSourceLabel: String? {
+        switch model.lyricsSource {
+        case .audioStation:
+            return model.connection.isDemo ? "歌词来自本地演示" : "歌词来自 Audio Station"
+        case .lrclib:
+            return "歌词来自 LRCLIB"
+        case nil:
+            return nil
+        }
+    }
+
     private func loadArtwork() async {
         guard let song = model.player.currentSong else {
             artwork = nil
@@ -664,7 +680,6 @@ struct PlayerView: View {
 
 struct LyricsPane: View {
     let lyrics: Lyrics?
-    let source: AppModel.LyricsSource?
     let onlineLookupEnabled: Bool
     let isLoading: Bool
     let currentTime: TimeInterval
@@ -689,7 +704,7 @@ struct LyricsPane: View {
             } else if let plain = lyrics?.plainText, !plain.isEmpty {
                 ScrollView(showsIndicators: false) {
                     Text(plain)
-                        .font(.system(size: 15))
+                        .font(.system(size: 16))
                         .foregroundStyle(.white.opacity(0.62))
                         .lineSpacing(10)
                         .multilineTextAlignment(.center)
@@ -716,22 +731,6 @@ struct LyricsPane: View {
         .contentShape(Rectangle())
         .onTapGesture { onDismiss() }
         .accessibilityIdentifier("lyricsPane")
-        .overlay(alignment: .topTrailing) {
-            if source == .lrclib, !isLoading {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.down.circle")
-                    Text("歌词来自 LRCLIB · 已缓存")
-                }
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.white.opacity(0.34))
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .background(.white.opacity(0.06))
-                .clipShape(Capsule())
-                .padding(.top, 4)
-                .padding(.trailing, 4)
-            }
-        }
     }
 
     private var emptyStateDetail: String {
@@ -748,7 +747,7 @@ struct LyricsPane: View {
                     ForEach(lyrics.lines) { line in
                         let isCurrent = line.id == currentIndex
                         Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: isCurrent ? 17 : 14, weight: isCurrent ? .semibold : .regular))
+                            .font(.system(size: isCurrent ? 18 : 15, weight: isCurrent ? .semibold : .regular))
                             .foregroundStyle(.white.opacity(isCurrent ? 0.95 : 0.34))
                             .multilineTextAlignment(.center)
                             .contentShape(Rectangle())

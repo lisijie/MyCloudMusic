@@ -199,9 +199,7 @@ final class AppModel {
         await refreshAudioCacheState()
 
         player.onTrackChanged = { [weak self] song in
-            Task { @MainActor [weak self] in
-                await self?.handleTrackChanged(song)
-            }
+            self?.startLyricsLoad(for: song)
         }
         player.onPlaybackRecorded = { [weak self] song in
             Task { @MainActor [weak self] in
@@ -1265,27 +1263,23 @@ final class AppModel {
         }
     }
 
-    private func handleTrackChanged(_ song: Song) async {
+    private func startLyricsLoad(for song: Song) {
         lyricsTask?.cancel()
         currentLyrics = nil
         lyricsSource = nil
         lyricsLoading = true
 
-        guard let service = await router.current() else {
-            lyricsLoading = false
-            return
+        lyricsTask = Task { [weak self] in
+            await self?.loadLyrics(for: song)
         }
+    }
 
-        let localLyrics: Lyrics?
-        do {
-            localLyrics = try await service.fetchLyrics(for: song)
-        } catch {
-            guard !Task.isCancelled, player.currentSong?.id == song.id else { return }
-            lyricsLoading = false
-            return
-        }
-        guard !Task.isCancelled else { return }
-        guard player.currentSong?.id == song.id else { return }
+    private func loadLyrics(for song: Song) async {
+        let service = await router.current()
+        guard !Task.isCancelled, player.currentSong?.id == song.id else { return }
+
+        let localLyrics = try? await service?.fetchLyrics(for: song)
+        guard !Task.isCancelled, player.currentSong?.id == song.id else { return }
 
         if let localLyrics, !localLyrics.isEmpty {
             currentLyrics = localLyrics
@@ -1294,14 +1288,14 @@ final class AppModel {
             return
         }
 
-        if onlineLyricsEnabled, !service.isDemo {
+        if onlineLyricsEnabled, !connection.isDemo, service?.isDemo != true {
             do {
                 if let online = try await onlineLyricsProvider.fetchLyrics(for: song) {
-                    guard !Task.isCancelled,
-                          onlineLyricsEnabled,
-                          player.currentSong?.id == song.id else { return }
-                    currentLyrics = online
-                    lyricsSource = .lrclib
+                    guard !Task.isCancelled, player.currentSong?.id == song.id else { return }
+                    if onlineLyricsEnabled {
+                        currentLyrics = online
+                        lyricsSource = .lrclib
+                    }
                 }
             } catch {
                 // Keep the normal no-lyrics state when the optional lookup fails.
@@ -1447,7 +1441,7 @@ final class AppModel {
         savePreferences()
 
         if enabled, currentLyrics == nil, let song = player.currentSong {
-            Task { await handleTrackChanged(song) }
+            startLyricsLoad(for: song)
         }
     }
 
