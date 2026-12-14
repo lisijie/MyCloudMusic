@@ -27,14 +27,14 @@
   - AirPlay 路由、睡眠定时
 - **系统集成**：后台播放、锁屏与控制中心播放信息（上一曲 / 播放暂停 / 下一曲）、远程控制、iOS 26 灵动岛封面。
 - **NAS 连接**：支持 QuickConnect ID 自动直连 / 中继、DSM 账号登录（含两步验证）、Audio Station 版本自动发现、HTTPS / 自签名证书选项、共享与个人音乐库。
-- **本地歌曲缓存**：播放歌曲时在后台缓存音频，默认上限 500 MB；超出后按 LRU 自动删除最久未播放的歌曲，可在「我的 → 本地歌曲缓存」调整为 200 MB 至 5 GB 或手动清除。
+- **本地歌曲缓存**：喜欢的 NAS 歌曲优先在后台缓存，播放其他 NAS 歌曲时也会缓存音频。默认上限 500 MB，可在「我的 → 本地歌曲缓存」调整为 200 MB 至 5 GB 或手动清除。
 - **本地 SQLite 数据库**：喜欢、最近播放、曲库、歌单和歌单歌曲缓存统一存入 `music.sqlite3`；喜欢/最近按 live/demo 分开，升级时自动迁移旧 JSON 数据。
 - **演示模式**：没有 NAS 也能完整体验。内置原创示例曲库，并用本地实时合成的音频真实播放。
 - **深色模式**、iPhone 小屏适配、系统钥匙串保存密码。
 
 ## 本次更新
 
-- **音频缓存与 LRU**：播放过的 NAS 歌曲会写入本机音频缓存，再次播放时直接读取本地文件；默认限额 500 MB，超额及降低限额时立即按最后访问时间清理。设置页可查看占用、调整容量及清空缓存。
+- **音频缓存与 LRU**：播放已缓存的 NAS 歌曲时直接读取本地文件。超额或降低限额时按最近播放时间清理，尚未播放的歌曲最先淘汰。设置页可查看占用、调整容量及清空缓存。
 - **QuickConnect**：登录页可直接填写 QuickConnect ID。应用会向群晖官方服务发现局域网、公网和中继地址，验证目标 NAS 后自动选择可用线路，不再要求手机与 NAS 处于同一网络。
 - **歌手识别修正**：优先读取 Audio Station 的 `additional.song_tag.artist`，不再被顶层摘要字段误导；缺少 track artist 时回退到 `album_artist`；大小写/空白差异会合并；完全没有艺人的歌曲归入「未知歌手」。连接 NAS 后重新同步即可生效（「我的 → 立即同步」）。
 - **锁屏控制顺序**：只启用「上一曲 / 播放暂停 / 下一曲」和进度拖动，移除了会插进按钮中间的 ±15 秒跳过命令。
@@ -178,7 +178,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - **播放**：`AVPlayer` + `AVAudioSession(.playback)`，`MPNowPlayingInfoCenter` 与 `MPRemoteCommandCenter` 实现锁屏和控制中心。
 - **网络**：async/await `URLSession`，通过 `SYNO.API.Info` 自动发现接口路径与最高版本，兼容 DSM 6/7 的版本差异。
 - **持久化**：SQLite 数据库（Application Support/SynoMusic/music.sqlite3）保存曲库、歌单、歌单歌曲缓存、喜欢和最近播放；喜欢/最近按 `live` / `demo` 作用域隔离；密码存入系统钥匙串。
-- **音频缓存**：`Library/Caches/SynoMusic/AudioCache` 保存已解析的远端音频和歌曲元数据；每次命中更新 LRU 访问时间，总量不超过设置值。缓存目录不参与 iCloud 备份，系统也可在空间紧张时回收。
+- **音频缓存**：`Library/Caches/SynoMusic/AudioCache` 保存已解析的远端音频和歌曲元数据。播放时更新 LRU 访问时间，总量不超过设置值。缓存目录不参与 iCloud 备份，系统也可在空间紧张时回收。
 - **封面**：自定义 `CoverImageCache`（内存 + URLCache）；无封面时根据歌曲信息生成渐变封面。
 - **歌词**：Audio Station `getlyrics` 优先；缺词时可选查询 LRCLIB，按标题、歌手、专辑与时长匹配，偏好同步 LRC，并缓存到 `Application Support/SynoMusic/online-lyrics-cache.json`。解析器支持多时间戳、offset 与纯文本歌词。
 
@@ -222,7 +222,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - NAS 密码默认保存在系统钥匙串（可在登录页关闭「记住密码」）。
 - 使用服务器地址时，音乐、封面和首选歌词直接在你与 NAS 之间传输。使用 QuickConnect 时，地址发现会访问群晖 QuickConnect 服务；直连不可用时，连接会经过群晖中继。
 - 「在线补全歌词」默认开启。只有 Audio Station 成功响应但缺词时，才会向 LRCLIB 发送歌曲标题、歌手、专辑和时长；歌词成功下载后会保存在本机，可在「我的 → 播放与外观」关闭该功能。
-- 播放过的音频会按缓存设置保存在 App 的本地缓存目录，可在「我的 → 本地歌曲缓存」调整上限或清除。
+- 所喜欢或播放的 NAS 歌曲可按缓存设置保存在 App 的本地缓存目录，可在「我的 → 本地歌曲缓存」调整上限或清除。
 - 「允许自签名证书」会跳过该 NAS 主机的证书链验证，仅建议在可信局域网内对自家群晖开启。
 - App 不含统计 SDK、广告或遥测。
 

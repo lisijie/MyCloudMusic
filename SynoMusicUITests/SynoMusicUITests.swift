@@ -38,7 +38,7 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(allAlbums.waitForExistence(timeout: 5))
         allAlbums.tap()
         XCTAssertTrue(app.staticTexts["按专辑整理的全部音乐"].waitForExistence(timeout: 10))
-        let nightAlbum = app.buttons["allAlbum-晚风电台|夜航"]
+        let nightAlbum = app.buttons["allAlbum-夜航"]
         XCTAssertTrue(nightAlbum.waitForExistence(timeout: 10))
         nightAlbum.tap()
         XCTAssertTrue(app.staticTexts["播放全部"].waitForExistence(timeout: 10))
@@ -204,7 +204,7 @@ final class SynoMusicUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["homeAllAlbums"].waitForExistence(timeout: 20))
         app.buttons["homeAllAlbums"].tap()
-        let album = app.buttons["allAlbum-晚风电台|夜航"]
+        let album = app.buttons["allAlbum-夜航"]
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap()
         app.buttons["createPlaylistFromAlbum"].tap()
@@ -265,7 +265,7 @@ final class SynoMusicUITests: XCTestCase {
         let albums = app.descendants(matching: .any)["allAlbumsShortcut"]
         XCTAssertTrue(albums.waitForExistence(timeout: 10))
         albums.tap()
-        let album = app.buttons["allAlbum-晚风电台|夜航"]
+        let album = app.buttons["allAlbum-夜航"]
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap()
         XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-1"].waitForExistence(timeout: 10))

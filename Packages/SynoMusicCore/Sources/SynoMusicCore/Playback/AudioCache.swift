@@ -64,6 +64,7 @@ public actor AudioCache {
     private let clock: @Sendable () -> Date
     private var limitBytes: Int64
     private var namespace: String
+    private var playbackDownloads: Set<String> = []
     private var generation = 0
     private var downloads: [String: Task<StoredAudio?, Error>] = [:]
 
@@ -100,11 +101,16 @@ public actor AudioCache {
         downloads.values.forEach { $0.cancel() }
         downloads.removeAll()
         self.namespace = namespace
+        playbackDownloads.removeAll()
     }
 
     /// Returns a local AVPlayer source and refreshes this entry's LRU timestamp.
     public func cachedSource(for song: Song) -> StreamSource? {
-        guard let entry = try? cachedEntry(for: song, touch: true) else { return nil }
+        cachedSource(for: song, touch: true)
+    }
+
+    private func cachedSource(for song: Song, touch: Bool) -> StreamSource? {
+        guard let entry = try? cachedEntry(for: song, touch: touch) else { return nil }
         let extensionName = entry.url.pathExtension.lowercased()
         if song.requiresServerTranscoding,
            ["ape", "wma", "wv", "dsf", "dff"].contains(extensionName) {
@@ -125,10 +131,11 @@ public actor AudioCache {
     public func resolveSource(
         for song: Song,
         expectedNamespace: String? = nil,
+        isPrefetch: Bool = false,
         remote: @Sendable (Song) async throws -> StreamSource
     ) async throws -> StreamSource {
         if let expectedNamespace, expectedNamespace != namespace { throw CancellationError() }
-        if let source = cachedSource(for: song) { return source }
+        if let source = cachedSource(for: song, touch: !isPrefetch) { return source }
         let expectedGeneration = generation
         let expectedNamespace = namespace
         var source = try await remote(song)
@@ -151,15 +158,17 @@ public actor AudioCache {
     /// Downloads and stores a remote audio source. Local sources are ignored.
     /// Concurrent requests for the same song share one download.
     @discardableResult
-    public func store(song: Song, source: StreamSource) async throws -> StoredAudio? {
+    public func store(song: Song, source: StreamSource, isPrefetch: Bool = false) async throws -> StoredAudio? {
+        try Task.checkCancellation()
         guard !source.url.isFileURL, limitBytes > 0,
               source.cacheNamespace == nil || source.cacheNamespace == namespace else { return nil }
 
         let key = Self.cacheKey(for: song)
         let downloadKey = "\(namespace):\(key)"
-        if let existing = try? cachedEntry(for: song, touch: true) {
+        if let existing = try? cachedEntry(for: song, touch: !isPrefetch) {
             return existing
         }
+        if !isPrefetch { playbackDownloads.insert(downloadKey) }
         if let download = downloads[downloadKey] {
             return try await download.value
         }
@@ -171,6 +180,7 @@ public actor AudioCache {
                 song: song,
                 source: source,
                 key: key,
+                downloadKey: downloadKey,
                 directory: targetDirectory,
                 generation: currentGeneration
             )
@@ -178,7 +188,10 @@ public actor AudioCache {
         downloads[downloadKey] = download
 
         defer {
-            if generation == currentGeneration { downloads[downloadKey] = nil }
+            if generation == currentGeneration {
+                downloads[downloadKey] = nil
+                playbackDownloads.remove(downloadKey)
+            }
         }
         return try await download.value
     }
@@ -187,13 +200,10 @@ public actor AudioCache {
         song: Song,
         source: StreamSource,
         key: String,
+        downloadKey: String,
         directory: URL,
         generation expectedGeneration: Int
     ) async throws -> StoredAudio? {
-        if let existing = try? cachedEntry(for: song, in: directory, touch: true) {
-            return existing
-        }
-
         let prepared = try await Self.downloadAndPrepare(
             request: Self.request(for: source),
             downloader: downloader
@@ -227,7 +237,7 @@ public actor AudioCache {
             audioFileName: audioFileName,
             byteCount: byteCount,
             cachedAt: accessDate,
-            lastAccessedAt: accessDate
+            lastAccessedAt: playbackDownloads.contains(downloadKey) ? accessDate : .distantPast
         )
 
         if FileManager.default.fileExists(atPath: audioURL.path) {
@@ -241,14 +251,14 @@ public actor AudioCache {
             throw error
         }
 
-        try evictIfNeeded(in: directory, protecting: audioFileName)
-        return entry(from: metadata, in: directory)
+        try evictIfNeeded(in: directory)
+        return try cachedEntry(for: song, in: directory, touch: false)
     }
 
     public func setLimit(_ bytes: Int64) throws {
         limitBytes = max(0, bytes)
         try cleanupOrphans()
-        try evictIfNeeded()
+        try evictIfNeeded(in: directory)
     }
 
     public func snapshot() throws -> Snapshot {
@@ -265,6 +275,7 @@ public actor AudioCache {
         generation += 1
         downloads.values.forEach { $0.cancel() }
         downloads.removeAll()
+        playbackDownloads.removeAll()
         guard FileManager.default.fileExists(atPath: directory.path) else { return }
         let contents = try FileManager.default.contentsOfDirectory(
             at: directory,
@@ -351,21 +362,17 @@ public actor AudioCache {
         return sorted.filter { seen.insert($0.id).inserted }
     }
 
-    private func evictIfNeeded(protecting protectedFileName: String? = nil) throws {
-        try evictIfNeeded(in: directory, protecting: protectedFileName)
-    }
-
-    private func evictIfNeeded(in directory: URL, protecting protectedFileName: String? = nil) throws {
+    private func evictIfNeeded(in directory: URL) throws {
         let entries = try loadEntries(in: directory)
         var total = entries.reduce(Int64(0)) { $0 + $1.byteCount }
         guard total > limitBytes else { return }
 
         let candidates = entries
-            .filter { $0.url.lastPathComponent != protectedFileName }
             .sorted {
                 if $0.lastAccessedAt != $1.lastAccessedAt {
                     return $0.lastAccessedAt < $1.lastAccessedAt
                 }
+                if $0.cachedAt != $1.cachedAt { return $0.cachedAt < $1.cachedAt }
                 return $0.id < $1.id
             }
 

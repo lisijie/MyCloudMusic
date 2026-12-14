@@ -29,13 +29,15 @@ struct PlaylistCoverArt: View {
                     .font(.system(size: 8, weight: .bold))
                 Text("\(max(playlist.songCount, 0))")
                     .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
             .padding(.vertical, 4)
             .background(.black.opacity(0.35))
             .clipShape(Capsule())
-            .padding(8)
+            .padding(size <= 60 ? 4 : 8)
         }
         .overlay(alignment: .topTrailing) {
             if showTypeBadge && (playlist.kind == .smart || playlist.kind == .local) {

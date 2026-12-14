@@ -117,6 +117,8 @@ final class AppModel {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
+    @ObservationIgnored private var favoriteAudioCacheTask: Task<Void, Never>?
+    @ObservationIgnored private var favoriteAudioCacheEpoch = 0
     @ObservationIgnored private let artworkCache = ArtworkCache()
     @ObservationIgnored private let artworkImages = NSCache<NSURL, UIImage>()
     @ObservationIgnored private var artworkNamespace = "unconfigured"
@@ -347,6 +349,7 @@ final class AppModel {
         try Task.checkCancellation()
         let wasDemo = connection.isDemo
         let sameLibrary = !wasDemo && preferences.config?.mediaCacheNamespace == config.mediaCacheNamespace
+        stopFavoriteAudioCaching()
         stopArtworkWork()
         syncGeneration += 1
         let generation = syncGeneration
@@ -402,6 +405,8 @@ final class AppModel {
 
             connection = .connected(nickname: config.displayName ?? config.account, server: config.displayAddress)
             activeScope = .live
+            await loadLocalState()
+            guard !Task.isCancelled, generation == syncGeneration else { throw CancellationError() }
             showOnboarding = false
             showLogin = false
             if !background { showToast("已连接到 \(config.host)", icon: "wifi") }
@@ -420,6 +425,7 @@ final class AppModel {
     func signOut() async {
         connectionTask?.cancel()
         connectionTask = nil
+        stopFavoriteAudioCaching()
         stopArtworkWork()
         syncGeneration += 1
         isSyncing = false
@@ -467,6 +473,7 @@ final class AppModel {
     func startDemo() async {
         connectionTask?.cancel()
         connectionTask = nil
+        stopFavoriteAudioCaching()
         stopArtworkWork()
         syncGeneration += 1
         isSyncing = false
@@ -625,6 +632,7 @@ final class AppModel {
     }
 
     private func loadLocalState() async {
+        stopFavoriteAudioCaching()
         let generation = syncGeneration
         let scope = activeScope
         let namespace = artworkNamespace
@@ -633,20 +641,72 @@ final class AppModel {
             let loadedFavorites = try await database.favorites(scope: scope)
             let loadedRecent = try await database.recent(limit: 30, scope: scope)
             let loadedPlaylists = try await database.localPlaylists(scope: scope)
-            guard generation == syncGeneration else { return }
+            let loadedFavoriteIDs = Set(loadedFavorites.map(\.id))
+            guard generation == syncGeneration, namespace == artworkNamespace else { return }
             syncedPlaylistIDs = remoteIDs
             favorites = loadedFavorites
-            favoriteIDs = Set(loadedFavorites.map(\.id))
+            favoriteIDs = loadedFavoriteIDs
             recentSongs = loadedRecent
             localPlaylists = loadedPlaylists
+            scheduleFavoriteAudioCaching(loadedFavorites, generation: generation, namespace: namespace)
         } catch {
-            guard generation == syncGeneration else { return }
+            guard generation == syncGeneration, namespace == artworkNamespace else { return }
             favorites = []
             favoriteIDs = []
             recentSongs = []
             localPlaylists = []
             syncedPlaylistIDs = []
+            stopFavoriteAudioCaching()
         }
+    }
+
+    private func scheduleFavoriteAudioCaching(
+        _ songs: [Song],
+        generation: Int,
+        namespace: String
+    ) {
+        stopFavoriteAudioCaching()
+        guard !songs.isEmpty, audioCacheLimitBytes > 0 else { return }
+        let epoch = favoriteAudioCacheEpoch
+
+        favoriteAudioCacheTask = Task { @MainActor [weak self] in
+            guard let self,
+                  let service = await self.router.current(namespace: namespace),
+                  !service.isDemo else { return }
+
+            for song in songs.reversed() {
+                do {
+                    try Task.checkCancellation()
+                    guard generation == self.syncGeneration,
+                          namespace == self.artworkNamespace,
+                          epoch == self.favoriteAudioCacheEpoch else { return }
+                    let source = try await self.audioCache.resolveSource(
+                        for: song,
+                        expectedNamespace: namespace,
+                        isPrefetch: true,
+                        remote: { song in try await service.streamSource(for: song) }
+                    )
+                    if !source.url.isFileURL {
+                        _ = try await self.audioCache.store(song: song, source: source, isPrefetch: true)
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    continue
+                }
+            }
+
+            guard generation == self.syncGeneration,
+                  namespace == self.artworkNamespace,
+                  epoch == self.favoriteAudioCacheEpoch else { return }
+            await self.refreshAudioCacheState()
+        }
+    }
+
+    private func stopFavoriteAudioCaching() {
+        favoriteAudioCacheEpoch += 1
+        favoriteAudioCacheTask?.cancel()
+        favoriteAudioCacheTask = nil
     }
 
     private func seedDemoUserData() async {
@@ -1397,13 +1457,23 @@ final class AppModel {
         preferences.audioCacheLimitBytes = limit
         savePreferences()
 
+        if limit == 0 { stopFavoriteAudioCaching() }
+        let cacheEpoch = favoriteAudioCacheEpoch
         Task {
             try? await audioCache.setLimit(limit)
             await refreshAudioCacheState()
+            if limit > 0, cacheEpoch == favoriteAudioCacheEpoch {
+                scheduleFavoriteAudioCaching(
+                    favorites,
+                    generation: syncGeneration,
+                    namespace: artworkNamespace
+                )
+            }
         }
     }
 
     func clearAudioCache() {
+        stopFavoriteAudioCaching()
         Task {
             try? await audioCache.clear()
             await refreshAudioCacheState()

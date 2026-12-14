@@ -55,6 +55,45 @@ final class AudioCacheTests: XCTestCase {
         XCTAssertNil(evictedSource)
     }
 
+    func testPrefetchHitDoesNotRefreshPlaybackRecency() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 10)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 20)
+        let favorite = makeSong(id: "favorite")
+        let ordinary = makeSong(id: "ordinary")
+        let newest = makeSong(id: "newest")
+
+        _ = try await cache.store(song: favorite, source: remoteSource(for: favorite))
+        environment.clock.advance(1)
+        _ = try await cache.store(song: ordinary, source: remoteSource(for: ordinary))
+        environment.clock.advance(1)
+        let source = try await cache.resolveSource(for: favorite, isPrefetch: true) { _ in
+            throw CancellationError()
+        }
+        XCTAssertTrue(source.url.isFileURL)
+        _ = try await cache.store(song: newest, source: remoteSource(for: newest))
+
+        let snapshot = try await cache.snapshot()
+        XCTAssertEqual(Set(snapshot.entries.map(\.song.id)), Set([ordinary.id, newest.id]))
+    }
+
+    func testUnplayedPrefetchIsEvictedAheadOfPreviouslyPlayedSong() async throws {
+        let environment = try CacheTestEnvironment(payloadSize: 10)
+        defer { environment.cleanup() }
+
+        let cache = environment.makeCache(maxBytes: 10)
+        let favorite = makeSong(id: "favorite")
+        let ordinary = makeSong(id: "ordinary")
+        _ = try await cache.store(song: ordinary, source: remoteSource(for: ordinary))
+        environment.clock.advance(1)
+        let stored = try await cache.store(song: favorite, source: remoteSource(for: favorite), isPrefetch: true)
+
+        let snapshot = try await cache.snapshot()
+        XCTAssertNil(stored)
+        XCTAssertEqual(snapshot.entries.map(\.song.id), [ordinary.id])
+    }
+
     func testLoweringLimitImmediatelyEvictsUntilUnderBudget() async throws {
         let environment = try CacheTestEnvironment(payloadSize: 10)
         defer { environment.cleanup() }

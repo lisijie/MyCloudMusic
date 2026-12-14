@@ -37,7 +37,7 @@ struct AllSongsView: View {
         case .album:
             result.sort {
                 if $0.albumKey == $1.albumKey { return $0.trackNumber < $1.trackNumber }
-                return $0.album.localizedStandardCompare($1.album) == .orderedAscending
+                return $0.albumKey.localizedStandardCompare($1.albumKey) == .orderedAscending
             }
         case .duration:
             result.sort { $0.duration < $1.duration }

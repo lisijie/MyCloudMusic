@@ -117,7 +117,6 @@ struct VinylRecordView: View {
                 .frame(width: diameter * 0.50, height: diameter * 0.50)
 
             centerLabel
-            spindleHole
         }
         .frame(width: diameter, height: diameter)
         .overlay(
@@ -151,12 +150,5 @@ struct VinylRecordView: View {
         .clipShape(Circle())
         .overlay(Circle().strokeBorder(Color.white.opacity(0.20), lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
-    }
-
-    private var spindleHole: some View {
-        Circle()
-            .fill(Color(hex: 0x070708))
-            .frame(width: diameter * 0.026, height: diameter * 0.026)
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.6))
     }
 }

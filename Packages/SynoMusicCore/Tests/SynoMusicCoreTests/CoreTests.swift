@@ -59,6 +59,21 @@ final class DemoContentTests: XCTestCase {
         XCTAssertEqual(library.songs(byArtist: library.artists.first { $0.name == "晚风电台" }!).count, 3)
     }
 
+    func testAlbumsGroupByNameAcrossDifferentTrackAndAlbumArtists() throws {
+        let solo = Song(id: "solo", title: "Solo", artist: "A", album: "Night", trackNumber: 1)
+        let duet = Song(
+            id: "duet", title: "Duet", artist: "A & B", album: " night ",
+            albumArtist: "B", trackNumber: 2
+        )
+        let other = Song(id: "other", title: "Other", artist: "A", album: "Day")
+        let library = MusicLibrary(songs: [duet, solo, other], playlists: [])
+
+        XCTAssertEqual(library.albums.count, 2)
+        let album = try XCTUnwrap(library.albums.first { $0.id == "night" })
+        XCTAssertEqual(album.songCount, 2)
+        XCTAssertEqual(library.songs(inAlbum: album).map(\.id), ["solo", "duet"])
+    }
+
     func testLyricsAvailableForKnownDemoSong() {
         let song = DemoContent.song(id: "demo-1")!
         let lyrics = DemoContent.lyrics(for: song)

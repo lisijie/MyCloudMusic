@@ -139,7 +139,7 @@ struct PlaylistsView: View {
                     colors: [Color(hex: 0x506E5B), Color(hex: 0x94B59A)],
                     songs: model.localSongs,
                     emptyTitle: "还没有本地缓存",
-                    emptyMessage: "播放过的歌曲会自动缓存到本机，并在这里显示。"
+                    emptyMessage: "喜欢的歌曲会优先缓存。已缓存的歌曲会在这里显示。"
                 )
             } label: {
                 PlaylistShortcutCard(

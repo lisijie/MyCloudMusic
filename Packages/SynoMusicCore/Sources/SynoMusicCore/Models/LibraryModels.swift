@@ -1,6 +1,10 @@
 import Foundation
 
 public struct Album: Identifiable, Codable, Hashable, Sendable {
+    static func key(forName name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     public var id: String
     public var name: String
     public var artist: String
@@ -147,7 +151,8 @@ public struct MusicLibrary: Codable, Sendable, Equatable {
 
 
     public func songs(inAlbum album: Album) -> [Song] {
-        songs.filter { $0.albumKey == album.id }
+        let key = Album.key(forName: album.name)
+        return songs.filter { $0.albumKey == key }
             .sorted { lhs, rhs in
                 if lhs.discNumber != rhs.discNumber { return lhs.discNumber < rhs.discNumber }
                 if lhs.trackNumber != rhs.trackNumber { return lhs.trackNumber < rhs.trackNumber }

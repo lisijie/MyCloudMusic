@@ -74,7 +74,10 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
     public static let unknownArtistName = "未知歌手"
 
     public var unknownSafeTitle: String { title.isEmpty ? "未知歌曲" : title }
-    public var unknownSafeAlbum: String { album.isEmpty ? "未知专辑" : album }
+    public var unknownSafeAlbum: String {
+        let name = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "未知专辑" : name
+    }
 
     /// Some libraries only fill in album_artist. Use it rather than dropping
     /// the song from the artist browser.
@@ -105,8 +108,7 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
 
     /// Stable key shared by songs of the same album.
     public var albumKey: String {
-        let owner = albumArtist.isEmpty ? artist : albumArtist
-        return owner.lowercased() + "|" + album.lowercased()
+        Album.key(forName: unknownSafeAlbum)
     }
 
     public var durationText: String { TimeFormatting.duration(duration) }
