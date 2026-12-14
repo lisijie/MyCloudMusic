@@ -9,8 +9,6 @@ struct PlayerView: View {
 
     private enum Layout {
         static let contentInset: CGFloat = 28
-        static let navigationInset: CGFloat = 40
-        static let controlInset: CGFloat = 36
         static let controlsBottomInset: CGFloat = 20
     }
 
@@ -40,7 +38,7 @@ struct PlayerView: View {
                     if let song {
                         VStack(spacing: 0) {
                             topBar(song)
-                                .padding(.horizontal, Layout.navigationInset)
+                                .padding(.horizontal, Layout.contentInset)
                                 .padding(.top, 12)
 
                             Spacer(minLength: 10)
@@ -86,7 +84,7 @@ struct PlayerView: View {
                             if !showLyrics {
                                 currentLyricLine
                                     .padding(.horizontal, Layout.contentInset)
-                                    .padding(.bottom, 4)
+                                    .padding(.bottom, 24)
                             }
 
                             songInfo(song)
@@ -98,7 +96,7 @@ struct PlayerView: View {
                                 .padding(.top, 10)
 
                             controls
-                                .padding(.horizontal, Layout.controlInset)
+                                .padding(.horizontal, Layout.contentInset)
                                 .padding(.top, 10)
                                 .padding(.bottom, Layout.controlsBottomInset)
                         }
@@ -404,8 +402,8 @@ struct PlayerView: View {
                 Text(" ")
             }
         }
-        .font(.system(size: 13))
-        .frame(height: 18)
+        .font(.system(size: 16))
+        .frame(height: 24)
         .frame(maxWidth: .infinity)
     }
 
@@ -508,17 +506,16 @@ struct PlayerView: View {
                 cyclePlaybackMode()
             } label: {
                 Image(systemName: playbackModeIcon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle((model.player.queue.shuffleEnabled || model.player.queue.repeatMode == .one) ? AppTheme.accent : .white.opacity(0.45))
-                    .frame(width: 48, height: 48)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle((model.player.queue.shuffleEnabled || model.player.queue.repeatMode == .one) ? AppTheme.accent : .white.opacity(0.68))
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("播放模式")
             .accessibilityValue(playbackModeLabel)
             .accessibilityHint("轻点切换顺序播放、随机播放或单曲循环")
             .accessibilityIdentifier("playbackModeButton")
-
-            Spacer()
 
             Button {
                 Haptics.tap()
@@ -528,55 +525,49 @@ struct PlayerView: View {
                     switchTrack(forward: false)
                 }
             } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 56, height: 56)
+                Image(systemName: "backward.end.fill")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("上一首")
-
-            Spacer()
 
             Button {
                 Haptics.tap()
                 model.player.togglePlayPause()
             } label: {
-                ZStack {
-                    Circle()
-                        .fill(.white)
-                        .frame(width: 70, height: 70)
-                        .shadow(color: .white.opacity(0.12), radius: 16, y: 4)
+                Group {
                     if model.player.isBuffering || model.player.status.isLoading {
                         ProgressView()
-                            .tint(.black)
+                            .tint(.white)
                     } else {
                         Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 26, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0x101012))
+                            .font(.system(size: 36, weight: .semibold))
+                            .foregroundStyle(.white)
                             .offset(x: model.player.isPlaying ? 0 : 2)
                     }
                 }
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressableButtonStyle())
             .accessibilityLabel(model.player.isPlaying ? "暂停" : "播放")
             .accessibilityIdentifier("playPauseButton")
 
-            Spacer()
-
             Button {
                 Haptics.tap()
                 switchTrack(forward: true)
             } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 56, height: 56)
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("下一首")
-
-            Spacer()
 
             queueButton
         }
@@ -588,9 +579,9 @@ struct PlayerView: View {
             model.showQueue = true
         } label: {
             Image(systemName: "list.bullet")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
-                .frame(width: 48, height: 48)
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(.white.opacity(0.68))
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .trailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
