@@ -19,6 +19,10 @@ struct SongRow: View {
     var density: SongRowDensity = .regular
     var onTap: (() -> Void)?
 
+    private var needsRelink: Bool {
+        model.needsPlaylistRelink(song, playlistID: playlistID)
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
@@ -75,6 +79,11 @@ struct SongRow: View {
                 }
                 .font(.system(size: secondarySize))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
+                if needsRelink {
+                    Text("需要重新关联")
+                        .font(.system(size: secondarySize))
+                        .foregroundStyle(AppTheme.secondaryText(scheme))
+                }
             }
             .layoutPriority(1)
 
@@ -113,11 +122,13 @@ struct SongRow: View {
                     } label: {
                         Label("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward")
                     }
+                    .disabled(needsRelink)
                     Button {
                         model.addToQueue([song])
                     } label: {
                         Label("加入播放队列", systemImage: "text.badge.plus")
                     }
+                    .disabled(needsRelink)
                     if !model.localPlaylists.isEmpty {
                         Menu {
                             ForEach(model.localPlaylists) { playlist in
@@ -134,6 +145,7 @@ struct SongRow: View {
                         } label: {
                             Label("加入歌单", systemImage: "music.note.list")
                         }
+                        .disabled(needsRelink)
                     }
                     Divider()
                     Button {
@@ -180,6 +192,7 @@ struct SongRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
+            guard !needsRelink else { return }
             Haptics.tap()
             if let onTap {
                 onTap()
@@ -189,7 +202,7 @@ struct SongRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(song.title)，\(song.unknownSafeArtist)")
-        .accessibilityHint("轻点播放，更多操作可用于加入喜欢、歌单或播放队列")
+        .accessibilityHint(needsRelink ? "需要重新关联" : "轻点播放，更多操作可用于加入喜欢、歌单或播放队列")
         .accessibilityIdentifier("songRow-\(song.id)")
         .accessibilityAddTraits(.isButton)
     }

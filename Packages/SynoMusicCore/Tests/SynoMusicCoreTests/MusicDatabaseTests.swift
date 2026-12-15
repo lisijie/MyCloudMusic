@@ -22,6 +22,32 @@ final class MusicDatabaseTests: XCTestCase {
         try MusicDatabase(directory: directory)
     }
 
+    func testLibrarySyncRepairsOnlyUniqueLocalPlaylistReferencesInOrder() async throws {
+        let database = try makeDatabase()
+        let moved = song("old", title: "Moved")
+        let unchanged = song("same")
+        let ambiguous = song("ambiguous", title: "Duplicate")
+        let playlist = try await database.createLocalPlaylist(
+            named: "Mix", songs: [moved, unchanged, ambiguous], scope: .live, namespace: "server"
+        )
+        let other = try await database.createLocalPlaylist(
+            named: "Other server", songs: [moved], scope: .live, namespace: "other"
+        )
+        let freshSongs = [
+            song("new", title: "Moved"), unchanged,
+            song("copy-a", title: "Duplicate"), song("copy-b", title: "Duplicate")
+        ]
+        try await database.saveLibrary(
+            MusicLibrary(songs: freshSongs, playlists: [], syncedAt: Date()),
+            playlistRepairSource: ("server", freshSongs)
+        )
+
+        let repaired = try await database.localPlaylistSongs(playlistID: playlist.id, scope: .live)
+        let untouched = try await database.localPlaylistSongs(playlistID: other.id, scope: .live)
+        XCTAssertEqual(repaired.map(\.id), ["new", "same", "ambiguous"])
+        XCTAssertEqual(untouched.map(\.id), ["old"])
+    }
+
     func testFavoritesPersistAndCanBeToggledOff() async throws {
         let database = try makeDatabase()
         let liked = try await database.toggleFavorite(song("1"), scope: .live)

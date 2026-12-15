@@ -278,6 +278,10 @@ struct PlaylistDetailView: View {
         return songs
     }
 
+    private var playableSongs: [Song] {
+        displaySongs.filter { !model.needsPlaylistRelink($0, playlistID: isLocal ? currentPlaylist.id : nil) }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -317,7 +321,7 @@ struct PlaylistDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .task(id: playlist.id) {
+        .task(id: model.library.syncedAt) {
             await load()
         }
         .onChange(of: model.favorites) { _, _ in
@@ -408,11 +412,13 @@ struct PlaylistDetailView: View {
     private var actions: some View {
         HStack(spacing: 10) {
             PlayAllButton {
-                model.playAll(displaySongs)
+                model.playAll(playableSongs)
             }
+            .disabled(playableSongs.isEmpty)
             ShuffleButton {
-                model.playAll(displaySongs, shuffled: true)
+                model.playAll(playableSongs, shuffled: true)
             }
+            .disabled(playableSongs.isEmpty)
             if isLocal {
                 Button {
                     isAddingTracks = true
@@ -431,15 +437,17 @@ struct PlaylistDetailView: View {
             Spacer()
             Menu {
                 Button {
-                    model.addToQueue(displaySongs)
+                    model.addToQueue(playableSongs)
                 } label: {
                     Label("加入播放队列", systemImage: "text.badge.plus")
                 }
+                .disabled(playableSongs.isEmpty)
                 Button {
-                    model.playAll(displaySongs, shuffled: true)
+                    model.playAll(playableSongs, shuffled: true)
                 } label: {
                     Label("随机播放", systemImage: "shuffle")
                 }
+                .disabled(playableSongs.isEmpty)
                 if isLocal {
                     Divider()
                     Button {
@@ -473,6 +481,7 @@ struct PlaylistDetailView: View {
     private var songList: some View {
         SongList(
             songs: displaySongs,
+            context: playableSongs,
             showAlbum: true,
             playlistID: isLocal ? currentPlaylist.id : nil
         )

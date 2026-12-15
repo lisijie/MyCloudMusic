@@ -322,7 +322,10 @@ public actor MusicDatabase {
         return MusicLibrary(songs: songs, playlists: playlists, syncedAt: syncedAt)
     }
 
-    public func saveLibrary(_ library: MusicLibrary) throws {
+    public func saveLibrary(
+        _ library: MusicLibrary,
+        playlistRepairSource: (namespace: String, indexedSongs: [Song])? = nil
+    ) throws {
         try transaction {
             try execute("UPDATE songs SET in_library = 0 WHERE in_library = 1")
             try execute("UPDATE playlists SET in_library = 0 WHERE in_library = 1")
@@ -332,6 +335,12 @@ public actor MusicDatabase {
                 bindSong(song, to: songStatement, inLibrary: 1, sortOrder: index)
                 try songStatement.step()
                 songStatement.reset()
+            }
+
+            if let playlistRepairSource {
+                try repairLocalPlaylistReferences(
+                    using: playlistRepairSource.indexedSongs, namespace: playlistRepairSource.namespace
+                )
             }
 
             let playlistStatement = try makePlaylistUpsertStatement()
@@ -344,6 +353,61 @@ public actor MusicDatabase {
 
             try execute("DELETE FROM playlist_songs WHERE playlist_id NOT IN (SELECT id FROM playlists WHERE in_library = 1)")
             try setMeta("library_synced_at", String(library.syncedAt.timeIntervalSince1970))
+        }
+    }
+
+    private struct TrackMetadata: Hashable {
+        let title: String
+        let artist: String
+        let album: String
+        let albumArtist: String
+        let duration: TimeInterval
+        let track: Int
+        let disc: Int
+        let year: Int?
+        let fileExtension: String
+
+        init?(_ song: Song) {
+            guard !song.title.isEmpty, !song.artist.isEmpty, !song.album.isEmpty,
+                  song.duration.isFinite, song.duration > 0 else { return nil }
+            title = song.title
+            artist = song.artist
+            album = song.album
+            albumArtist = song.albumArtist
+            duration = song.duration
+            track = song.trackNumber
+            disc = song.discNumber
+            year = song.year
+            fileExtension = song.fileExtension
+        }
+    }
+
+    private func repairLocalPlaylistReferences(using songs: [Song], namespace: String) throws {
+        let libraryIDs = Set(songs.map(\.id))
+        let candidates = Dictionary(grouping: songs.compactMap { song in
+            TrackMetadata(song).map { (metadata: $0, song: song) }
+        }, by: \.metadata)
+        let playlists = try localPlaylistSyncSnapshots(scope: .live, namespace: namespace)
+        for playlist in playlists {
+            let tracks = try localPlaylistSongs(playlistID: playlist.localID, scope: .live)
+            let existingIDs = Set(playlist.songIDs)
+            let replacements = tracks.compactMap { track -> (old: String, new: Song)? in
+                guard !libraryIDs.contains(track.id), let metadata = TrackMetadata(track),
+                      let matches = candidates[metadata], matches.count == 1,
+                      let match = matches.first, !existingIDs.contains(match.song.id) else { return nil }
+                return (track.id, match.song)
+            }
+            let byTarget = Dictionary(grouping: replacements, by: \.new.id)
+            var changed = false
+            for replacement in replacements where byTarget[replacement.new.id]?.count == 1 {
+                try upsertSong(replacement.new, inLibrary: nil, sortOrder: nil)
+                try execute("""
+                    UPDATE local_playlist_songs SET song_id = ?
+                    WHERE playlist_id = ? AND song_id = ?
+                    """, parameters: [replacement.new.id, playlist.localID, replacement.old])
+                changed = true
+            }
+            if changed { try touchLocalPlaylist(playlist.localID) }
         }
     }
 

@@ -79,7 +79,12 @@ final class AppModel {
 
     // MARK: - Library state
 
-    var library: MusicLibrary = .empty
+    var library: MusicLibrary = .empty {
+        didSet {
+            if oldValue.syncedAt != library.syncedAt { verifiedLibrarySongIDs = nil }
+        }
+    }
+    private var verifiedLibrarySongIDs: Set<String>?
     var favorites: [Song] = []
     var favoriteIDs: Set<String> = []
     var recentSongs: [Song] = []
@@ -562,11 +567,13 @@ final class AppModel {
             var offset = 0
             var total = 0
             var stagnantRounds = 0
+            var finishedPaging = false
+            let namespace = artworkNamespace
 
             for _ in 0..<200 {
                 let page = try await service.fetchSongsPage(offset: offset, limit: 500)
                 guard generation == syncGeneration else { return }
-                total = page.total
+                total = max(total, page.total)
                 let countBefore = songs.count
                 for song in page.songs where seen.insert(song.id).inserted {
                     songs.append(song)
@@ -576,8 +583,10 @@ final class AppModel {
                 } else {
                     syncProgress = "已同步 \(songs.count) 首歌曲"
                 }
-                if page.songs.isEmpty { break }
-                if total > 0 && songs.count >= total { break }
+                if page.songs.isEmpty {
+                    finishedPaging = songs.count >= total
+                    break
+                }
                 if songs.count == countBefore {
                     stagnantRounds += 1
                     if stagnantRounds >= 2 { break }
@@ -587,9 +596,6 @@ final class AppModel {
                 offset += page.songs.count
                 if songs.count >= 50_000 { break }
             }
-
-            await synchronizeLocalPlaylists()
-            guard generation == syncGeneration else { return }
 
             var playlists: [Playlist] = []
             var playlistsLoaded = false
@@ -607,15 +613,26 @@ final class AppModel {
             }
 
             guard generation == syncGeneration else { return }
-            library = MusicLibrary(songs: songs, playlists: playlists, syncedAt: Date())
+            let refreshedLibrary = MusicLibrary(songs: songs, playlists: playlists, syncedAt: Date())
+            do {
+                try await database.saveLibrary(
+                    refreshedLibrary, playlistRepairSource: finishedPaging ? (namespace, songs) : nil
+                )
+                guard generation == syncGeneration else { return }
+            } catch {
+                guard generation == syncGeneration else { return }
+                syncError = "本地数据库写入失败：\(error.localizedDescription)"
+                return
+            }
+            library = refreshedLibrary
+            if finishedPaging { verifiedLibrarySongIDs = seen }
             playlistSongsCache = [:]
             dailySongs = DailyMix.songs(from: songs, limit: 30)
-            serverDescription = await service.serverDescription()
-            do {
-                try await database.saveLibrary(library)
-            } catch {
-                syncError = "本地数据库写入失败：\(error.localizedDescription)"
-            }
+            await synchronizeLocalPlaylists()
+            guard generation == syncGeneration else { return }
+            let description = await service.serverDescription()
+            guard generation == syncGeneration else { return }
+            serverDescription = description
             await loadLocalState()
             scheduleLibraryArtwork(force: forceArtworkRefresh)
         } catch {
@@ -757,9 +774,10 @@ final class AppModel {
 
     func playPlaylist(_ playlist: Playlist, shuffled: Bool = false) {
         Task {
-            let songs = await playlistSongs(for: playlist)
+            let tracks = await playlistSongs(for: playlist)
+            let songs = tracks.filter { !needsPlaylistRelink($0, playlistID: playlist.isLocal ? playlist.id : nil) }
             guard !songs.isEmpty else {
-                showToast("歌单里还没有歌曲", icon: "music.note")
+                showToast(tracks.isEmpty ? "歌单里还没有歌曲" : "歌单歌曲需要重新关联", icon: "music.note")
                 return
             }
             if shuffled {
@@ -768,6 +786,11 @@ final class AppModel {
                 player.play(songs: songs, startingAt: 0)
             }
         }
+    }
+
+    func needsPlaylistRelink(_ song: Song, playlistID: String?) -> Bool {
+        guard playlistID != nil, let verifiedLibrarySongIDs else { return false }
+        return !verifiedLibrarySongIDs.contains(song.id)
     }
 
     func playAlbum(_ album: Album, shuffled: Bool = false) {
