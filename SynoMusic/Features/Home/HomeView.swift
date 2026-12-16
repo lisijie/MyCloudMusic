@@ -17,23 +17,32 @@ struct HomeView: View {
 
                 SyncBanner()
 
-                libraryCard
-                quickActions
-
                 if model.hasLibrary {
-                    playlistSection
+                    VStack(spacing: 12) {
+                        libraryCard
+                        quickActions
+                    }
                     recentSection
+                    if !model.recentlyAdded.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionHeader(title: "最近添加", actionTitle: "播放全部") {
+                                model.playAll(model.recentlyAdded)
+                            }
+                            SongList(
+                                songs: model.recentlyAdded,
+                                context: model.recentlyAdded,
+                                showsIndex: false,
+                                showAlbum: true,
+                                showDuration: false
+                            )
+                        }
+                    }
+                    playlistSection
                     albumSection
                     artistSection
                 } else {
                     emptyLibrary
                 }
-
-                Text("音频由你的群晖 NAS 直接串流")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.tertiaryText(scheme))
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -71,7 +80,7 @@ struct HomeView: View {
                     .foregroundStyle(AppTheme.secondaryText(scheme))
             }
             Spacer()
-            HStack(spacing: 10) {
+            HStack(spacing: 2) {
                 Button {
                     model.showSearch = true
                 } label: {
@@ -81,6 +90,8 @@ struct HomeView: View {
                         .frame(width: 36, height: 36)
                         .background(AppTheme.elevated(scheme))
                         .clipShape(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("搜索")
@@ -104,8 +115,11 @@ struct HomeView: View {
                     .frame(width: 36, height: 36)
                     .clipShape(Circle())
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("我的")
             }
         }
     }
@@ -149,12 +163,12 @@ struct HomeView: View {
         } label: {
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("你的云端声场")
+                    Text("私人漫游")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Text("\(model.songs.count) 首歌曲 · 你的音乐库")
+                    Text("从曲库随机选歌")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
                     Label("随机播放", systemImage: "shuffle")
@@ -262,7 +276,7 @@ struct HomeView: View {
 
     private var playlistSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "推荐歌单", subtitle: "你的收藏与群晖歌单", actionTitle: "全部") {
+                SectionHeader(title: "推荐歌单", actionTitle: "全部") {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .playlists }
             }
             ScrollView(.horizontal, showsIndicators: false) {

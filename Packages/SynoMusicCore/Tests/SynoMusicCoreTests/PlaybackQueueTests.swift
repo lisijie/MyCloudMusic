@@ -109,4 +109,25 @@ final class PlaybackQueueTests: XCTestCase {
         XCTAssertEqual(queue.current?.id, "5")
         XCTAssertEqual(queue.currentPosition, queue.cursor.map { $0 + 1 })
     }
+
+    func testMovePreservesCurrentTrackAndChangesPlaybackOrder() {
+        var queue = PlaybackQueue(songs: songs, startingAt: 2)
+        XCTAssertTrue(queue.move(songID: "5", before: "2"))
+        XCTAssertEqual(queue.current?.id, "3")
+        XCTAssertEqual(
+            queue.order.compactMap { queue.songs.indices.contains($0) ? queue.songs[$0].id : nil },
+            ["1", "5", "2", "3", "4"]
+        )
+    }
+
+    func testSnapshotRoundTripPreservesShuffleOrderAndPosition() throws {
+        let queue = PlaybackQueue(songs: songs, startingAt: 3, shuffle: true, repeatMode: .all)
+        let snapshot = PlaybackSnapshot(queue: queue, position: 27.5)
+        let restored = try JSONDecoder().decode(
+            PlaybackSnapshot.self,
+            from: JSONEncoder().encode(snapshot)
+        )
+        XCTAssertEqual(restored, snapshot)
+        XCTAssertEqual(restored.queue.order, queue.order)
+    }
 }

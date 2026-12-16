@@ -4,6 +4,22 @@ import XCTest
 
 final class PlayerEngineCacheTests: XCTestCase {
     @MainActor
+    func testRestoreDefersSourceResolutionUntilPlayback() async throws {
+        var queue = PlaybackQueue()
+        queue.setQueue([Song(id: "saved", title: "Saved", artist: "A", album: "B")], startingAt: 0)
+        let engine = PlayerEngine(resolveSource: { _ in
+            XCTFail("Restoring a queue should not request audio")
+            throw CancellationError()
+        })
+        engine.restore(PlaybackSnapshot(queue: queue, position: 42))
+        await Task.yield()
+        XCTAssertEqual(engine.status, .paused)
+        XCTAssertEqual(engine.snapshot().position, 42)
+        XCTAssertEqual(engine.currentSong?.id, "saved")
+        engine.stopAndClear()
+    }
+
+    @MainActor
     func testDecoderFailureInvokesLocalRecoveryOnce() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("invalid-\(UUID()).mp3")
         try Data("not an audio file".utf8).write(to: url)
@@ -50,6 +66,40 @@ final class PlayerEngineCacheTests: XCTestCase {
             startingIDs, [songs[0].id],
             "Shuffled playback should not always start with the first song"
         )
+        engine.stopAndClear()
+    }
+
+    @MainActor
+    func testTransientResolutionFailureRetriesTwice() async {
+        var attempts = 0
+        let resolved = expectation(description: "Transient source eventually resolves")
+        let engine = PlayerEngine(resolveSource: { _ in
+            attempts += 1
+            if attempts < 3 {
+                throw URLError(.networkConnectionLost)
+            }
+            return StreamSource(url: FileManager.default.temporaryDirectory)
+        })
+        engine.onSourceResolved = { _, _ in resolved.fulfill() }
+
+        engine.play(song: Song(id: "retry", title: "Retry", artist: "A", album: "B"))
+        await fulfillment(of: [resolved], timeout: 3)
+        XCTAssertEqual(attempts, 3)
+        engine.stopAndClear()
+    }
+
+    @MainActor
+    func testAuthenticationFailureDoesNotRetry() async {
+        var attempts = 0
+        let engine = PlayerEngine(resolveSource: { _ in
+            attempts += 1
+            throw SynologyError.sessionExpired
+        })
+
+        engine.play(song: Song(id: "auth", title: "Auth", artist: "A", album: "B"))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(attempts, 1)
+        XCTAssertEqual(engine.status.errorMessage, SynologyError.sessionExpired.localizedDescription)
         engine.stopAndClear()
     }
 }

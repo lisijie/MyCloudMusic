@@ -32,6 +32,7 @@ public final class PlayerEngine {
     public private(set) var currentTime: TimeInterval = 0
     public private(set) var duration: TimeInterval = 0
     public private(set) var isBuffering = false
+    public private(set) var showsBufferingIndicator = false
     public private(set) var currentSourceURL: URL?
 
     public var isScrubbing = false
@@ -44,10 +45,13 @@ public final class PlayerEngine {
     /// Called after a playable source is resolved. Local cache sources are
     /// included so callers can distinguish them by `source.url.isFileURL`.
     public var onSourceResolved: ((Song, StreamSource) -> Void)?
+    public var onPrefetchRequested: ((Song?) -> Void)?
+    private var prefetchID: String?
+    public var onSnapshotChanged: ((PlaybackSnapshot?) -> Void)?
 
     public var currentSong: Song? { queue.current }
     public var isPlaying: Bool { status == .playing }
-    public var hasNext: Bool { queue.repeatMode != .off || !queue.upcoming.isEmpty || (queue.cursor ?? 0) + 1 < queue.order.count }
+    public var hasNext: Bool { queue.repeatMode != .off || (queue.cursor ?? 0) + 1 < queue.order.count }
     public var hasPrevious: Bool { queue.repeatMode != .off || (queue.cursor ?? 0) > 0 }
 
     private let player = AVPlayer()
@@ -56,6 +60,9 @@ public final class PlayerEngine {
     private var activeSource: StreamSource?
     private var retriedLocalSource = false
     private var loadTask: Task<Void, Never>?
+    private var bufferingIndicatorTask: Task<Void, Never>?
+    private var pendingRestorePosition: TimeInterval?
+    private var lastSnapshotSecond = -1
     private var timeObserver: Any?
     private var itemStatusObservation: NSKeyValueObservation?
     private var timeControlObservation: NSKeyValueObservation?
@@ -85,6 +92,7 @@ public final class PlayerEngine {
         guard songs.indices.contains(index) else { return }
         queue.setQueue(songs, startingAt: index, shuffle: shuffle)
         loadCurrent(autoPlay: true)
+        publishSnapshot()
     }
 
     public func play(song: Song, context: [Song] = []) {
@@ -120,6 +128,11 @@ public final class PlayerEngine {
         }
     }
 
+    public func retryCurrent() {
+        guard let song = currentSong else { return }
+        load(song, autoPlay: true)
+    }
+
     public func resume() {
         guard player.currentItem != nil else {
             if let song = currentSong { load(song, autoPlay: true) }
@@ -137,6 +150,7 @@ public final class PlayerEngine {
     public func pause() {
         player.pause()
         if status == .playing { status = .paused }
+        publishSnapshot()
     }
 
     public func next() {
@@ -146,6 +160,7 @@ public final class PlayerEngine {
             pause()
             seek(to: 0)
         }
+        publishSnapshot()
     }
 
     public func previous() {
@@ -167,33 +182,40 @@ public final class PlayerEngine {
 
     public func seek(to time: TimeInterval) {
         let clamped = max(0, min(time, duration > 0 ? duration : time))
+        if pendingRestorePosition != nil { pendingRestorePosition = clamped }
         currentTime = clamped
         let cmTime = CMTime(seconds: clamped, preferredTimescale: 600)
         player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        publishSnapshot()
     }
 
     public func setShuffle(_ enabled: Bool) {
         guard queue.shuffleEnabled != enabled else { return }
         queue.toggleShuffle()
+        publishSnapshot()
     }
 
     public func toggleShuffle() {
         queue.toggleShuffle()
+        publishSnapshot()
     }
 
     public func setRepeatMode(_ mode: RepeatMode) {
         while queue.repeatMode != mode {
             queue.cycleRepeatMode()
         }
+        publishSnapshot()
     }
 
     public func cycleRepeatMode() {
         queue.cycleRepeatMode()
+        publishSnapshot()
     }
 
     public func jump(to songID: String) {
         guard queue.jump(toSongID: songID) else { return }
         loadCurrent(autoPlay: status.isPlaying || status == .loading)
+        publishSnapshot()
     }
 
     public func removeFromQueue(songID: String) {
@@ -206,6 +228,7 @@ public final class PlayerEngine {
         } else {
             loadCurrent(autoPlay: wasPlaying)
         }
+        publishSnapshot()
     }
 
     public func addToQueue(_ songs: [Song], playNext: Bool = false) {
@@ -216,20 +239,50 @@ public final class PlayerEngine {
         } else {
             queue.append(playNext ? Array(songs.dropFirst()) : songs)
         }
+        publishSnapshot()
     }
 
-    public func stopAndClear() {
+    public func moveQueueItem(songID: String, before beforeSongID: String?) {
+        guard queue.move(songID: songID, before: beforeSongID) else { return }
+        publishSnapshot()
+    }
+
+    public func snapshot() -> PlaybackSnapshot {
+        PlaybackSnapshot(queue: queue, position: currentTime)
+    }
+
+    /// Restores transport state without starting audio unexpectedly.
+    public func restore(_ snapshot: PlaybackSnapshot) {
+        guard snapshot.queue.current != nil else { return }
+        queue = snapshot.queue
         loadTask?.cancel()
+        detachItem()
+        player.pause()
+        currentTime = snapshot.position
+        pendingRestorePosition = snapshot.position
+        duration = queue.current?.duration ?? 0
+        status = .paused
+        setBuffering(false)
+    }
+
+    public func stopAndClear(discardSnapshot: Bool = true) {
+        loadTask?.cancel()
+        pendingRestorePosition = nil
+        updatePrefetch(nil)
         player.pause()
         player.replaceCurrentItem(with: nil)
         status = .idle
         currentTime = 0
         duration = 0
         currentSourceURL = nil
+        setBuffering(false)
         queue.clear()
         hasRecordedCurrentTrack = false
         itemStatusObservation = nil
         timeControlObservation = nil
+        if discardSnapshot {
+            onSnapshotChanged?(nil)
+        }
     }
 
     // MARK: - Loading
@@ -239,27 +292,30 @@ public final class PlayerEngine {
             stopAndClear()
             return
         }
+        pendingRestorePosition = nil
         load(song, autoPlay: autoPlay)
     }
 
     private func load(_ song: Song, autoPlay: Bool) {
         loadTask?.cancel()
         detachItem()
+        updatePrefetch(nil)
         activeSource = nil
         retriedLocalSource = false
         status = .loading
-        currentTime = 0
+        currentTime = pendingRestorePosition ?? 0
         duration = song.duration
-        isBuffering = true
+        setBuffering(true)
         currentSourceURL = nil
         hasRecordedCurrentTrack = false
         onTrackChanged?(song)
+        publishSnapshot()
         recordPlaybackIfNeeded()
 
         loadTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let source = try await self.resolveSource(song)
+                let source = try await self.resolveWithRetry(song)
                 try Task.checkCancellation()
                 self.onSourceResolved?(song, source)
                 self.install(source: source, song: song)
@@ -272,10 +328,48 @@ public final class PlayerEngine {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                self.isBuffering = false
+                self.setBuffering(false)
                 self.status = .failed(error.localizedDescription)
             }
         }
+    }
+
+    private func resolveWithRetry(_ song: Song) async throws -> StreamSource {
+        var retry = 0
+        while true {
+            do {
+                return try await resolveSource(song)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                guard retry < 2, Self.isTransient(error) else { throw error }
+                retry += 1
+                try await Task.sleep(nanoseconds: UInt64(retry) * 300_000_000)
+            }
+        }
+    }
+
+    private static func isTransient(_ error: Error) -> Bool {
+        if let error = error as? URLError {
+            switch error.code {
+            case .timedOut, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost,
+                 .dnsLookupFailed, .notConnectedToInternet, .resourceUnavailable:
+                return true
+            default:
+                return false
+            }
+        }
+        if let error = error as? SynologyError {
+            switch error {
+            case .transport:
+                return true
+            case .http(let status):
+                return status == 408 || status == 429 || status >= 500
+            default:
+                return false
+            }
+        }
+        return false
     }
 
     private func install(source: StreamSource, song: Song) {
@@ -303,7 +397,7 @@ public final class PlayerEngine {
         retriedLocalSource = true
         let autoPlay = status == .playing || status == .loading
         status = .loading
-        isBuffering = true
+        setBuffering(true)
         loadTask?.cancel()
         loadTask = Task { [weak self] in
             guard let self else { return }
@@ -317,7 +411,7 @@ public final class PlayerEngine {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                self.isBuffering = false
+                self.setBuffering(false)
                 self.status = .failed(error.localizedDescription)
             }
         }
@@ -329,17 +423,22 @@ public final class PlayerEngine {
                 guard let self, self.player.currentItem === item else { return }
                 switch item.status {
                 case .readyToPlay:
-                    self.isBuffering = false
+                    self.setBuffering(false)
                     if item.duration.isNumeric, item.duration.seconds.isFinite, item.duration.seconds > 0 {
                         self.duration = item.duration.seconds
                     }
+                    if let position = self.pendingRestorePosition {
+                        self.pendingRestorePosition = nil
+                        self.seek(to: position)
+                    }
+                    self.schedulePrefetch()
                 case .failed:
                     if let source = self.activeSource, source.url.isFileURL,
                        source.cacheNamespace != nil, !self.retriedLocalSource,
                        let recover = self.recoverLocalSource, let song = self.currentSong {
                         self.retryLocalSource(song: song, source: source, recover: recover)
                     } else {
-                        self.isBuffering = false
+                        self.setBuffering(false)
                         self.status = .failed(item.error?.localizedDescription ?? "无法播放这首歌曲")
                     }
                 case .unknown:
@@ -370,7 +469,7 @@ public final class PlayerEngine {
             Task { @MainActor [weak self] in
                 guard let self, !self.isScrubbing else { return }
                 let seconds = time.seconds
-                if seconds.isFinite {
+                if seconds.isFinite, self.pendingRestorePosition == nil, self.player.currentItem != nil {
                     self.currentTime = max(0, seconds)
                 }
                 if self.duration <= 0, let item = self.player.currentItem,
@@ -379,9 +478,14 @@ public final class PlayerEngine {
                 }
                 let control = self.player.timeControlStatus
                 if control == .waitingToPlayAtSpecifiedRate {
-                    self.isBuffering = true
+                    self.setBuffering(true)
                 } else if control == .playing {
-                    self.isBuffering = false
+                    self.setBuffering(false)
+                }
+                let snapshotSecond = Int(self.currentTime) / 10
+                if snapshotSecond != self.lastSnapshotSecond {
+                    self.lastSnapshotSecond = snapshotSecond
+                    self.publishSnapshot()
                 }
             }
         }
@@ -394,19 +498,53 @@ public final class PlayerEngine {
                 switch player.timeControlStatus {
                 case .playing:
                     self.status = .playing
-                    self.isBuffering = false
+                    self.setBuffering(false)
                     self.recordPlaybackIfNeeded()
                 case .paused:
                     if self.status.errorMessage == nil {
                         self.status = self.player.currentItem == nil ? .idle : .paused
                     }
                 case .waitingToPlayAtSpecifiedRate:
-                    self.isBuffering = true
+                    self.setBuffering(true)
                 @unknown default:
                     break
                 }
             }
         }
+    }
+
+    private func setBuffering(_ buffering: Bool) {
+        isBuffering = buffering
+        bufferingIndicatorTask?.cancel()
+        if buffering {
+            bufferingIndicatorTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled else { return }
+                self?.showsBufferingIndicator = true
+            }
+        } else {
+            showsBufferingIndicator = false
+            bufferingIndicatorTask = nil
+        }
+    }
+
+    private func updatePrefetch(_ song: Song?) {
+        guard prefetchID != song?.id else { return }
+        prefetchID = song?.id
+        onPrefetchRequested?(song)
+    }
+
+    private func schedulePrefetch() {
+        guard player.currentItem?.status == .readyToPlay else { return }
+        var copy = queue
+        let next = copy.advance()
+        updatePrefetch(next?.id == currentSong?.id ? nil : next)
+    }
+
+    private func publishSnapshot() {
+        guard currentSong != nil else { return }
+        schedulePrefetch()
+        onSnapshotChanged?(snapshot())
     }
 
     private func detachItem() {

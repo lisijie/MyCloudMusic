@@ -121,6 +121,8 @@ struct SongArtwork: View {
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
     @State private var loadedSongID: String?
+    @Environment(\.displayScale) private var scale
+    @State private var pixels = 0
 
     var body: some View {
         ArtworkTile(
@@ -130,12 +132,16 @@ struct SongArtwork: View {
             cornerRadius: cornerRadius,
             showsTitle: showsTitle
         )
-        .task(id: "\(song.id)#\(model.artworkRevision)") {
+        .onGeometryChange(for: Int.self) { proxy in
+            Int(ceil(max(proxy.size.width, proxy.size.height) * scale / 32)) * 32
+        } action: { pixels = $0 }
+        .task(id: "\(song.id)#\(model.artworkVersion(for: song))#\(pixels)") {
+            guard pixels > 0 else { return }
             if loadedSongID != song.id {
                 image = nil
                 loadedSongID = song.id
             }
-            let candidate = await model.artworkImage(for: song)
+            let candidate = await model.artworkImage(for: song, pixels: pixels)
             guard !Task.isCancelled else { return }
             image = candidate
         }
@@ -151,6 +157,8 @@ struct SongLeadingArtwork: View {
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
     @State private var loadedSongID: String?
+    @Environment(\.displayScale) private var scale
+    @State private var pixels = 0
 
     var body: some View {
         ArtworkTile(
@@ -177,12 +185,16 @@ struct SongLeadingArtwork: View {
             }
         }
         .accessibilityHidden(true)
-        .task(id: "\(song.id)#\(model.artworkRevision)") {
+        .onGeometryChange(for: Int.self) { proxy in
+            Int(ceil(max(proxy.size.width, proxy.size.height) * scale / 32)) * 32
+        } action: { pixels = $0 }
+        .task(id: "\(song.id)#\(model.artworkVersion(for: song))#\(pixels)") {
+            guard pixels > 0 else { return }
             if loadedSongID != song.id {
                 image = nil
                 loadedSongID = song.id
             }
-            let candidate = await model.artworkImage(for: song)
+            let candidate = await model.artworkImage(for: song, pixels: pixels)
             guard !Task.isCancelled else { return }
             image = candidate
         }

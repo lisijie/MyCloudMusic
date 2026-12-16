@@ -33,7 +33,7 @@ struct MiniPlayer: View {
                                 .foregroundStyle(AppTheme.primaryText(scheme))
                                 .lineLimit(1)
                             HStack(spacing: 4) {
-                                if model.player.isBuffering {
+                                if model.player.showsBufferingIndicator {
                                     ProgressView()
                                         .controlSize(.mini)
                                 }
@@ -53,9 +53,14 @@ struct MiniPlayer: View {
                 .accessibilityLabel("打开播放器：\(song.title)")
 
                 Button {
-                    model.player.togglePlayPause()
+                    Haptics.tap()
+                    if case .failed = model.player.status {
+                        model.player.retryCurrent()
+                    } else {
+                        model.player.togglePlayPause()
+                    }
                 } label: {
-                    Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill")
+                    Image(systemName: miniPlayerControlIcon)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText(scheme))
                         .frame(width: 40, height: 40)
@@ -63,6 +68,7 @@ struct MiniPlayer: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("miniPlayerPlay")
+                .accessibilityLabel(miniPlayerControlLabel)
 
                 Button {
                     Haptics.tap()
@@ -122,6 +128,16 @@ struct MiniPlayer: View {
             return message
         }
         return song.unknownSafeArtist
+    }
+
+    private var miniPlayerControlIcon: String {
+        if case .failed = model.player.status { return "arrow.clockwise" }
+        return model.player.isPlaying ? "pause.fill" : "play.fill"
+    }
+
+    private var miniPlayerControlLabel: String {
+        if case .failed = model.player.status { return "重试播放" }
+        return model.player.isPlaying ? "暂停" : "播放"
     }
 }
 

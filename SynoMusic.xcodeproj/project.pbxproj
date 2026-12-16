@@ -14,6 +14,7 @@
 		2FCFA9695E8A419632B656BC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F5B1B2EAE41BCF7ADC4121 /* Theme.swift */; };
 		36567D212C5F0724F5C53CD9 /* SynoMusicApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6396BAF232FD9E23D6A0DA05 /* SynoMusicApp.swift */; };
 		4304F7C1578462FDE04944E4 /* NowPlayingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95002272569AFEA89A29DA81 /* NowPlayingController.swift */; };
+		1310E386832DC639D654F8A1 /* NetworkConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1310E386832DC639D654F8A2 /* NetworkConnectivity.swift */; };
 		4711A8032A0B1E62CFD13F01 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D5BAAD87AFD4E10D3753386 /* AppPreferences.swift */; };
 		4915117EDCBFB31B99CD9F33 /* MiniPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F7ECCBD58A5F2B294F250D /* MiniPlayer.swift */; };
 		5C41CFE5A44D10DE9164CC31 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 377D00061CD61CF5A7DDC849 /* ProfileView.swift */; };
@@ -73,6 +74,7 @@
 		78C6E1C429D4604D0F8B0ED7 /* VinylRecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VinylRecordView.swift; sourceTree = "<group>"; };
 		7E50929A6039B0C8F814504D /* PlaylistsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistsView.swift; sourceTree = "<group>"; };
 		95002272569AFEA89A29DA81 /* NowPlayingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingController.swift; sourceTree = "<group>"; };
+		1310E386832DC639D654F8A2 /* NetworkConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkConnectivity.swift; sourceTree = "<group>"; };
 		99A15305072BE17F89DED543 /* MediaCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCards.swift; sourceTree = "<group>"; };
 		AE03C38F79F918E3E429B514 /* SynoMusicUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SynoMusicUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AE045A0560BDAC17C6AA9728 /* ServerLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerLoginView.swift; sourceTree = "<group>"; };
@@ -173,6 +175,7 @@
 			isa = PBXGroup;
 			children = (
 				95002272569AFEA89A29DA81 /* NowPlayingController.swift */,
+				1310E386832DC639D654F8A2 /* NetworkConnectivity.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -385,6 +388,7 @@
 				191E6E64D76CACBEEF4022CD /* MediaCards.swift in Sources */,
 				4915117EDCBFB31B99CD9F33 /* MiniPlayer.swift in Sources */,
 				4304F7C1578462FDE04944E4 /* NowPlayingController.swift in Sources */,
+				1310E386832DC639D654F8A1 /* NetworkConnectivity.swift in Sources */,
 				733B135E6D1C70141F2C4A4C /* PlayerView.swift in Sources */,
 				5F2CE83921AF1E9BD5688BCA /* PlaylistDetailView.swift in Sources */,
 				7AF4928057BB9ED944AF8A0D /* PlaylistsView.swift in Sources */,

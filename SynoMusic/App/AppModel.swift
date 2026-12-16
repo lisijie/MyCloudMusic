@@ -2,6 +2,7 @@ import SwiftUI
 import SynoMusicCore
 import Observation
 import UIKit
+import ImageIO
 
 @MainActor
 @Observable
@@ -82,8 +83,26 @@ final class AppModel {
     var library: MusicLibrary = .empty {
         didSet {
             if oldValue.syncedAt != library.syncedAt { verifiedLibrarySongIDs = nil }
+            libraryRevision &+= 1
+            searchIndex?.cancel()
+            searchIndex = nil
+            summaryTask?.cancel()
+            let snapshot = library
+            let revision = libraryRevision
+            if snapshot.songs.isEmpty || connection.isDemo {
+                summary = LibrarySummary(.empty)
+            }
+            summaryTask = Task {
+                let result = await Task.detached(priority: .userInitiated) { LibrarySummary(snapshot) }.value
+                guard !Task.isCancelled, revision == libraryRevision else { return }
+                summary = result
+                artworkCacheTotal = result.artworkSources.count
+            }
         }
     }
+    private(set) var libraryRevision = 0
+    @ObservationIgnored private var searchIndex: Task<MusicSearchIndex, Never>?
+    @ObservationIgnored private var searchIndexKey: SearchIndexKey?
     private var verifiedLibrarySongIDs: Set<String>?
     var favorites: [Song] = []
     var favoriteIDs: Set<String> = []
@@ -96,7 +115,9 @@ final class AppModel {
     var playlistsAreLocalOnly: Bool {
         connection.isDemo || playlistWriteDeniedNamespace == artworkNamespace
     }
-    var dailySongs: [Song] = []
+    private var summary = LibrarySummary(.empty)
+    @ObservationIgnored private var summaryTask: Task<Void, Never>?
+    var dailySongs: [Song] { summary.dailySongs }
     var currentLyrics: Lyrics?
     var lyricsSource: LyricsSource?
     var lyricsLoading = false
@@ -110,6 +131,8 @@ final class AppModel {
     @ObservationIgnored private let router: ServiceRouter
     @ObservationIgnored private let database: MusicDatabase
     @ObservationIgnored private let audioCache: AudioCache
+    @ObservationIgnored private let playbackStateStore = PlaybackStateStore()
+    @ObservationIgnored private let networkConnectivity = NetworkConnectivity()
     @ObservationIgnored private let credentials = KeychainCredentialStore()
     @ObservationIgnored private let preferencesStore = PreferencesStore()
     @ObservationIgnored private let onlineLyricsProvider = LRCLIBLyricsProvider()
@@ -124,11 +147,14 @@ final class AppModel {
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
     @ObservationIgnored private var favoriteAudioCacheTask: Task<Void, Never>?
     @ObservationIgnored private var favoriteAudioCacheEpoch = 0
+    @ObservationIgnored private var nextTrackPrefetchTask: Task<Void, Never>?
+    @ObservationIgnored private var restoredPlaybackNamespace: String?
     @ObservationIgnored private let artworkCache = ArtworkCache()
-    @ObservationIgnored private let artworkImages = NSCache<NSURL, UIImage>()
+    @ObservationIgnored private let artworkImages = NSCache<NSString, UIImage>()
     @ObservationIgnored private var artworkNamespace = "unconfigured"
-    @ObservationIgnored private var artworkQueue: [SongArtworkSource] = []
-    @ObservationIgnored private var artworkAttempted: Set<SongArtworkSource> = []
+    @ObservationIgnored private var artworkQueue = ArtworkQueue()
+    @Observable final class CoverVersion { var value = 0 }
+    @ObservationIgnored private var coverVersions: [SongArtworkSource: CoverVersion] = [:]
     @ObservationIgnored private var artworkWorkers: [Task<Void, Never>] = []
     @ObservationIgnored private var artworkGeneration = 0
     @ObservationIgnored private var artworkForceRefresh = false
@@ -146,6 +172,7 @@ final class AppModel {
         }
         self.database = database
         artworkImages.countLimit = 300
+        artworkImages.totalCostLimit = 48 * 1024 * 1024
 
         let router = ServiceRouter()
         let audioCache = AudioCache()
@@ -173,6 +200,14 @@ final class AppModel {
     func bootstrap() async {
         guard !didBootstrap else { return }
         didBootstrap = true
+        Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.didReceiveMemoryWarningNotification) {
+                guard let self else { return }
+                self.artworkImages.removeAllObjects()
+                self.coverVersions.removeAll()
+                self.artworkRevision += 1
+            }
+        }
         await router.setConnector { [weak self] namespace in
             guard let self else { throw CancellationError() }
             try await self.ensurePlaybackConnection(namespace: namespace)
@@ -194,7 +229,7 @@ final class AppModel {
         preferences = preferencesStore.load()
         artworkNamespace = preferences.config?.mediaCacheNamespace ?? "unconfigured"
         await audioCache.setNamespace(artworkNamespace)
-        await refreshArtworkCacheState()
+        Task { await refreshArtworkCacheState() }
         appearance = preferences.appearance
         artistLayout = preferences.artistLayout
         onlineLyricsEnabled = preferences.onlineLyricsEnabled
@@ -219,20 +254,37 @@ final class AppModel {
                 await self.refreshAudioCacheState()
             }
         }
+        player.onPrefetchRequested = { [weak self] song in
+            self?.prefetchNextTrack(song)
+        }
+        player.onSnapshotChanged = { [weak self] snapshot in
+            guard let self else { return }
+            let namespace = self.artworkNamespace
+            Task {
+                if let snapshot {
+                    try? await self.playbackStateStore.save(snapshot, namespace: namespace)
+                } else {
+                    try? await self.playbackStateStore.remove(namespace: namespace)
+                }
+            }
+        }
 
         let controller = NowPlayingController(player: player) { [weak self] song in
             await self?.lockScreenArtwork(for: song)
         }
         nowPlaying = controller
         controller.activate()
+        await restorePlaybackState(namespace: artworkNamespace)
 
-        await loadLocalState()
-        if preferences.config != nil,
-           let cached = (try? await database.loadLibrary()) ?? nil {
+        let startupGeneration = syncGeneration
+        if preferences.config != nil, !preferences.demoEnabled,
+           !ProcessInfo.processInfo.arguments.contains("-demo"),
+           let cached = try? await database.loadLibrary() {
+            guard startupGeneration == syncGeneration else { return }
             library = cached
-            artworkCacheTotal = cached.artworkSources.count
-            dailySongs = DailyMix.songs(from: cached.songs, limit: 30)
         }
+        await loadLocalState()
+        guard startupGeneration == syncGeneration else { return }
 
         if ProcessInfo.processInfo.arguments.contains("-demo") {
             await startDemo()
@@ -288,7 +340,7 @@ final class AppModel {
             await loadLocalState()
             return
         }
-        await syncLibrary(forceArtworkRefresh: true)
+        await syncLibrary()
     }
 
     // MARK: - Connection
@@ -355,6 +407,7 @@ final class AppModel {
         stopFavoriteAudioCaching()
         stopArtworkWork()
         syncGeneration += 1
+        isSyncing = false
         let generation = syncGeneration
         connection = .connecting
         syncError = nil
@@ -373,7 +426,9 @@ final class AppModel {
                 throw CancellationError()
             }
             if !sameLibrary {
-                player.stopAndClear()
+                nextTrackPrefetchTask?.cancel()
+                restoredPlaybackNamespace = nil
+                player.stopAndClear(discardSnapshot: false)
                 nowPlaying?.clear()
                 library = .empty
                 playlistSongsCache = [:]
@@ -382,7 +437,7 @@ final class AppModel {
             artworkNamespace = config.mediaCacheNamespace
             await audioCache.setNamespace(artworkNamespace)
             await refreshAudioCacheState()
-            await refreshArtworkCacheState()
+            if !sameLibrary { Task { await refreshArtworkCacheState() } }
             guard !Task.isCancelled, generation == syncGeneration else {
                 await client.disconnect()
                 throw CancellationError()
@@ -409,6 +464,7 @@ final class AppModel {
             connection = .connected(nickname: config.displayName ?? config.account, server: config.displayAddress)
             activeScope = .live
             await loadLocalState()
+            await restorePlaybackState(namespace: artworkNamespace)
             guard !Task.isCancelled, generation == syncGeneration else { throw CancellationError() }
             showOnboarding = false
             showLogin = false
@@ -433,7 +489,9 @@ final class AppModel {
         syncGeneration += 1
         isSyncing = false
         syncProgress = ""
-        player.stopAndClear()
+        nextTrackPrefetchTask?.cancel()
+        restoredPlaybackNamespace = nil
+        player.stopAndClear(discardSnapshot: false)
         nowPlaying?.clear()
         if let client {
             await client.disconnect()
@@ -455,7 +513,6 @@ final class AppModel {
         recentSongs = []
         localPlaylists = []
         syncedPlaylistIDs = []
-        dailySongs = []
         currentLyrics = nil
         lyricsSource = nil
         playlistSongsCache = [:]
@@ -481,7 +538,9 @@ final class AppModel {
         syncGeneration += 1
         isSyncing = false
         syncProgress = ""
-        player.stopAndClear()
+        nextTrackPrefetchTask?.cancel()
+        restoredPlaybackNamespace = nil
+        player.stopAndClear(discardSnapshot: false)
         nowPlaying?.clear()
         if let client {
             Task { await client.disconnect() }
@@ -509,7 +568,6 @@ final class AppModel {
         playlistLoadingIDs = []
         artworkImages.removeAllObjects()
         artworkRevision += 1
-        dailySongs = DailyMix.songs(from: DemoContent.songs, limit: 30)
         serverDescription = "本地演示 · 原创合成音频"
         isSyncing = false
         syncProgress = ""
@@ -517,6 +575,7 @@ final class AppModel {
         showOnboarding = false
         showLogin = false
         showPlayer = false
+        await restorePlaybackState(namespace: artworkNamespace)
 
         let demoSeedCompleted = await database.demoSeedCompleted()
         if !demoSeedCompleted {
@@ -544,11 +603,11 @@ final class AppModel {
 
     func syncLibrary(forceArtworkRefresh: Bool = false) async {
         guard !isSyncing else { return }
-        guard let service = await router.current() else { return }
         let generation = syncGeneration
+        guard let service = await router.current(namespace: artworkNamespace),
+              generation == syncGeneration, !isSyncing else { return }
         if service.isDemo {
             library = DemoContent.library
-            dailySongs = DailyMix.songs(from: DemoContent.songs, limit: 30)
             return
         }
 
@@ -603,6 +662,7 @@ final class AppModel {
                 playlists = try await service.fetchPlaylists()
                 playlistsLoaded = true
             } catch {
+                guard generation == syncGeneration else { return }
                 syncError = "歌曲已同步，但歌单加载失败：\(error.localizedDescription)"
             }
             if !playlistsLoaded,
@@ -613,7 +673,12 @@ final class AppModel {
             }
 
             guard generation == syncGeneration else { return }
-            let refreshedLibrary = MusicLibrary(songs: songs, playlists: playlists, syncedAt: Date())
+            let refreshedLibrary = await Task.detached(priority: .utility) { [songs, playlists, previous = library] in
+                var updated = MusicLibrary(songs: songs, playlists: playlists, syncedAt: Date())
+                updated.fillMissingAddedDates(previous: previous)
+                return updated
+            }.value
+            guard generation == syncGeneration else { return }
             do {
                 try await database.saveLibrary(
                     refreshedLibrary, playlistRepairSource: finishedPaging ? (namespace, songs) : nil
@@ -627,13 +692,14 @@ final class AppModel {
             library = refreshedLibrary
             if finishedPaging { verifiedLibrarySongIDs = seen }
             playlistSongsCache = [:]
-            dailySongs = DailyMix.songs(from: songs, limit: 30)
             await synchronizeLocalPlaylists()
             guard generation == syncGeneration else { return }
             let description = await service.serverDescription()
             guard generation == syncGeneration else { return }
             serverDescription = description
             await loadLocalState()
+            await summaryTask?.value
+            guard generation == syncGeneration else { return }
             scheduleLibraryArtwork(force: forceArtworkRefresh)
         } catch {
             guard generation == syncGeneration else { return }
@@ -681,7 +747,7 @@ final class AppModel {
         namespace: String
     ) {
         stopFavoriteAudioCaching()
-        guard !songs.isEmpty, audioCacheLimitBytes > 0 else { return }
+        guard !songs.isEmpty, audioCacheLimitBytes > 0, networkConnectivity.isWiFi else { return }
         let epoch = favoriteAudioCacheEpoch
 
         favoriteAudioCacheTask = Task { @MainActor [weak self] in
@@ -722,6 +788,42 @@ final class AppModel {
         favoriteAudioCacheEpoch += 1
         favoriteAudioCacheTask?.cancel()
         favoriteAudioCacheTask = nil
+    }
+
+    private func prefetchNextTrack(_ song: Song?) {
+        nextTrackPrefetchTask?.cancel()
+        guard let song, networkConnectivity.isWiFi, audioCacheLimitBytes > 0 else { return }
+        let namespace = artworkNamespace
+        nextTrackPrefetchTask = Task { @MainActor [weak self] in
+            guard let self,
+                  let service = await self.router.current(namespace: namespace),
+                  !service.isDemo else { return }
+            do {
+                let source = try await self.audioCache.resolveSource(
+                    for: song,
+                    expectedNamespace: namespace,
+                    isPrefetch: true,
+                    remote: { song in try await service.streamSource(for: song) }
+                )
+                guard !Task.isCancelled, namespace == self.artworkNamespace else { return }
+                if !source.url.isFileURL {
+                    _ = try await self.audioCache.store(song: song, source: source, isPrefetch: true)
+                }
+                await self.refreshAudioCacheState()
+            } catch {
+                // Prefetch is opportunistic and must never interrupt playback.
+            }
+        }
+    }
+
+    private func restorePlaybackState(namespace: String) async {
+        guard namespace != "unconfigured", restoredPlaybackNamespace != namespace else { return }
+        let generation = syncGeneration
+        guard let snapshot = try? await playbackStateStore.load(namespace: namespace),
+              namespace == artworkNamespace, generation == syncGeneration,
+              player.currentSong == nil else { return }
+        restoredPlaybackNamespace = namespace
+        player.restore(snapshot)
     }
 
     private func seedDemoUserData() async {
@@ -866,13 +968,7 @@ final class AppModel {
     }
 
     func artistAlbums(_ artist: Artist) -> [Album] {
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-        return library.albums.filter { album in
-            let albumMatches = album.artist.compare(artist.name, options: options) == .orderedSame
-            return albumMatches || library.songs(inAlbum: album).contains {
-                $0.matchesArtist(named: artist.name)
-            }
-        }
+        summary.albums(for: artist, in: library)
     }
 
     func toggleFavorite(_ song: Song) async {
@@ -1122,38 +1218,79 @@ final class AppModel {
         nowPlaying?.refresh()
     }
 
-    /// Resolves all local candidates before allowing any remote work.
-    func artworkImage(for song: Song) async -> UIImage? {
-        await localArtwork(sources: song.artworkSources)
+    func persistPlaybackState() {
+        guard player.currentSong != nil else { return }
+        let snapshot = player.snapshot()
+        let namespace = artworkNamespace
+        Task {
+            try? await playbackStateStore.save(snapshot, namespace: namespace)
+        }
     }
 
-    func artistImage(for artist: Artist) async -> UIImage? {
+    /// Resolves all local candidates before allowing any remote work.
+    func artworkVersion(for song: Song?) -> Int {
+        version(of: song?.artworkSources ?? [])
+    }
+
+    func artistVersion(for artist: Artist) -> Int {
+        version(of: artistSources(artist))
+    }
+
+    private func version(of sources: [SongArtworkSource]) -> Int {
+        sources.reduce(artworkRevision) { sum, source in
+            if coverVersions[source] == nil { coverVersions[source] = CoverVersion() }
+            return sum + (coverVersions[source]?.value ?? 0)
+        }
+    }
+
+    func prefetchArtwork(_ songs: ArraySlice<Song>) {
+        enqueueArtwork(songs.flatMap(\.artworkSources), priority: .upcoming)
+    }
+
+    func artworkImage(for song: Song, pixels: Int = 1024) async -> UIImage? {
+        await localArtwork(sources: song.artworkSources, pixels: pixels,
+                           priority: song.id == player.currentSong?.id ? .playing : .visible)
+    }
+
+    private func artistSources(_ artist: Artist) -> [SongArtworkSource] {
         var sources: [SongArtworkSource] = [.artist(name: artist.name)]
         if let song = song(id: artist.coverSongID ?? "") ?? artistSongs(artist).first {
             sources.append(contentsOf: song.artworkSources)
         }
-        return await localArtwork(sources: sources)
+        return sources
     }
 
-    private func localArtwork(sources: [SongArtworkSource]) async -> UIImage? {
+    func artistImage(for artist: Artist, pixels: Int) async -> UIImage? {
+        await localArtwork(sources: artistSources(artist), pixels: pixels, priority: .visible)
+    }
+
+    private func localArtwork(sources: [SongArtworkSource], pixels: Int, priority: ArtworkQueue.Priority) async -> UIImage? {
         guard !connection.isDemo else { return nil }
         let namespace = artworkNamespace
-        var result: UIImage?
+        enqueueArtwork(sources, priority: priority)
         for source in sources {
             let key = ArtworkCache.Key(namespace: namespace, source: source)
-            if let url = await artworkCache.localURL(for: key) {
-                if let image = artworkImages.object(forKey: url as NSURL) {
-                    result = image
-                } else if let image = UIImage(contentsOfFile: url.path) {
-                    artworkImages.setObject(image, forKey: url as NSURL)
-                    result = image
-                }
-                if result != nil { break }
+            guard let url = await artworkCache.localURL(for: key) else { continue }
+            guard namespace == artworkNamespace, !Task.isCancelled else { return nil }
+            let cacheKey = "\(url.absoluteString)#\(pixels)" as NSString
+            if let image = artworkImages.object(forKey: cacheKey) { return image }
+            let decoded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                guard let file = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let bitmap = CGImageSourceCreateThumbnailAtIndex(file, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceShouldCacheImmediately: true,
+                          kCGImageSourceThumbnailMaxPixelSize: pixels
+                      ] as CFDictionary) else { return nil }
+                return UIImage(cgImage: bitmap)
+            }.value
+            guard namespace == artworkNamespace, !Task.isCancelled else { return nil }
+            if let decoded, let bitmap = decoded.cgImage {
+                artworkImages.setObject(decoded, forKey: cacheKey, cost: bitmap.bytesPerRow * bitmap.height)
+                return decoded
             }
         }
-        guard namespace == artworkNamespace, !Task.isCancelled else { return nil }
-        enqueueArtwork(sources, priority: true)
-        return result
+        return nil
     }
 
     func lockScreenArtwork(for song: Song) async -> UIImage? {
@@ -1164,8 +1301,7 @@ final class AppModel {
         artworkGeneration += 1
         artworkWorkers.forEach { $0.cancel() }
         artworkWorkers = []
-        artworkQueue = []
-        artworkAttempted = []
+        artworkQueue = ArtworkQueue()
         isCachingArtwork = false
     }
 
@@ -1175,31 +1311,31 @@ final class AppModel {
         scheduleLibraryArtwork(force: false)
     }
 
-    private func scheduleLibraryArtwork(force: Bool) {
+    func scheduleLibraryArtwork(force: Bool) {
         stopArtworkWork()
         lastArtworkSweep = Date()
         artworkForceRefresh = force
         artworkDownloadsPaused = false
         artworkCacheFailures = 0
         artworkCacheError = nil
-        let sources = library.artworkSources
+        let sources = summary.artworkSources
         artworkCacheTotal = sources.count
-        artworkRevision += 1
-        enqueueArtwork(sources, priority: false)
+        if let current = player.currentSong {
+            enqueueArtwork(current.artworkSources, priority: .playing)
+        }
+        let generation = artworkGeneration
+        Task {
+            for start in stride(from: 0, to: sources.count, by: 256) {
+                guard generation == artworkGeneration, artworkCacheError == nil else { return }
+                enqueueArtwork(Array(sources[start...].prefix(256)), priority: .background)
+                await Task.yield()
+            }
+        }
     }
 
-    private func enqueueArtwork(_ sources: [SongArtworkSource], priority: Bool) {
+    private func enqueueArtwork(_ sources: [SongArtworkSource], priority: ArtworkQueue.Priority) {
         guard connection.isConnected, client != nil, !artworkDownloadsPaused, artworkCacheError == nil else { return }
-        let additions = sources.filter { artworkAttempted.insert($0).inserted }
-        if priority {
-            // Promote pending visible images without duplicating active requests.
-            let wanted = Set(sources)
-            let promoted = artworkQueue.filter { wanted.contains($0) }
-            artworkQueue.removeAll { wanted.contains($0) }
-            artworkQueue.insert(contentsOf: additions + promoted, at: 0)
-        } else {
-            artworkQueue.append(contentsOf: additions)
-        }
+        artworkQueue.enqueue(sources, priority: priority)
         guard !artworkQueue.isEmpty, !isCachingArtwork else { return }
         isCachingArtwork = true
         let generation = artworkGeneration
@@ -1214,7 +1350,7 @@ final class AppModel {
                         guard let self else { return }
                         while generation == self.artworkGeneration, !Task.isCancelled,
                               !self.artworkQueue.isEmpty {
-                            let source = self.artworkQueue.removeFirst()
+                            guard let source = self.artworkQueue.next() else { break }
                             do {
                                 let url: URL
                                 switch source {
@@ -1230,7 +1366,7 @@ final class AppModel {
                                 guard generation == self.artworkGeneration, !Task.isCancelled else { return }
                                 if changed {
                                     if !hadLocalImage { self.artworkCacheCompleted += 1 }
-                                    self.artworkRevision += 1
+                                    self.coverVersions[source]?.value += 1
                                     if self.player.currentSong?.artworkSources.contains(source) == true {
                                         self.nowPlaying?.invalidateArtwork()
                                     }
@@ -1241,13 +1377,13 @@ final class AppModel {
                                 let nsError = error as NSError
                                 if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
                                     self.artworkCacheError = "存储空间不足，封面下载已暂停；已缓存封面仍可使用。"
-                                    self.artworkQueue = []
+                                    self.artworkQueue = ArtworkQueue()
                                 } else if nsError.domain == NSURLErrorDomain,
                                           [NSURLErrorNotConnectedToInternet, NSURLErrorCannotConnectToHost,
                                            NSURLErrorCannotFindHost, NSURLErrorTimedOut,
                                            NSURLErrorNetworkConnectionLost].contains(nsError.code) {
                                     self.artworkCacheError = "NAS 暂时不可用，封面下载已暂停；下次同步时继续。"
-                                    self.artworkQueue = []
+                                    self.artworkQueue = ArtworkQueue()
                                 }
                             }
                         }
@@ -1257,14 +1393,19 @@ final class AppModel {
             }
             guard generation == self.artworkGeneration else { return }
             self.isCachingArtwork = false
-            await self.refreshArtworkCacheState()
+            if !self.artworkQueue.isEmpty {
+                self.enqueueArtwork([], priority: .background)
+            } else {
+                await self.refreshArtworkCacheState()
+            }
         }]
     }
 
     private func refreshArtworkCacheState() async {
         let namespace = artworkNamespace
+        let generation = artworkGeneration
         let snapshot = await artworkCache.snapshot(namespace: namespace)
-        guard namespace == artworkNamespace else { return }
+        guard namespace == artworkNamespace, generation == artworkGeneration else { return }
         artworkCacheUsedBytes = snapshot.byteCount
         artworkCacheCompleted = snapshot.entryCount
     }
@@ -1273,7 +1414,9 @@ final class AppModel {
         artworkDownloadsPaused = true
         stopArtworkWork()
         do {
+            let generation = artworkGeneration
             try await artworkCache.clear(namespace: artworkNamespace)
+            guard generation == artworkGeneration else { return }
             artworkImages.removeAllObjects()
             artworkRevision += 1
             nowPlaying?.invalidateArtwork()
@@ -1338,20 +1481,60 @@ final class AppModel {
 
     // MARK: - Search
 
-    func searchResults(for query: String) -> SearchResults {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return SearchResults() }
+    func searchResults(for query: String) async throws -> SearchResults {
+        let index = try await currentSearchIndex()
+        return try await runSearch(index: index, query: query)
+    }
 
-        let songs = library.songs.filter { $0.matches(needle) }
-        let artists = library.artists.filter { $0.displayName.lowercased().contains(needle) }
-        let albums = library.albums.filter {
-            $0.displayName.lowercased().contains(needle) || $0.displayArtist.lowercased().contains(needle)
+    func searchSongs(for query: String) async throws -> [Song] {
+        let index = try await currentSearchIndex()
+        let task = Task.detached(priority: .userInitiated) {
+            try index.searchSongs(query)
         }
-        var playlists = self.playlists.filter { $0.displayName.lowercased().contains(needle) }
-        if favoritesPlaylist.displayName.lowercased().contains(needle) {
-            playlists.insert(favoritesPlaylist, at: 0)
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
         }
-        return SearchResults(songs: songs, artists: artists, albums: albums, playlists: playlists)
+    }
+
+    private struct SearchIndexKey: Equatable {
+        let libraryRevision: Int
+        let playlists: [Playlist]
+        let favoriteCount: Int
+    }
+
+    private func currentSearchIndex() async throws -> MusicSearchIndex {
+        let searchablePlaylists = [favoritesPlaylist] + playlists
+        let key = SearchIndexKey(
+            libraryRevision: libraryRevision,
+            playlists: searchablePlaylists,
+            favoriteCount: favorites.count
+        )
+        if searchIndexKey != key || searchIndex == nil {
+            searchIndex?.cancel()
+            let snapshot = library
+            searchIndexKey = key
+            searchIndex = Task.detached(priority: .userInitiated) {
+                MusicSearchIndex(library: snapshot, playlists: searchablePlaylists)
+            }
+        }
+        guard let searchIndex else { throw CancellationError() }
+        let index = await searchIndex.value
+        try Task.checkCancellation()
+        guard key == searchIndexKey, key.libraryRevision == libraryRevision else { throw CancellationError() }
+        return index
+    }
+
+    private func runSearch(index: MusicSearchIndex, query: String) async throws -> SearchResults {
+        let task = Task.detached(priority: .userInitiated) {
+            try index.search(query)
+        }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     func addSearchTerm(_ term: String) {
@@ -1376,8 +1559,8 @@ final class AppModel {
 
     var songs: [Song] { library.songs }
     var localSongs: [Song] { cachedSongs }
-    var albums: [Album] { library.albums }
-    var artists: [Artist] { library.artists }
+    var albums: [Album] { summary.albums }
+    var artists: [Artist] { summary.artists }
     var playlists: [Playlist] {
         localPlaylists + library.playlists.filter { !syncedPlaylistIDs.contains($0.id) }
     }
@@ -1396,22 +1579,8 @@ final class AppModel {
         [favoritesPlaylist] + playlists
     }
 
-    var popularArtists: [Artist] {
-        library.artists.sorted {
-            if $0.songCount == $1.songCount {
-                return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-            }
-            return $0.songCount > $1.songCount
-        }
-    }
-
-    var recentlyAdded: [Song] {
-        let withDates = library.songs.filter { $0.addedAt != nil }
-        if !withDates.isEmpty {
-            return Array(withDates.sorted { ($0.addedAt ?? .distantPast) > ($1.addedAt ?? .distantPast) }.prefix(6))
-        }
-        return Array(library.songs.suffix(6).reversed())
-    }
+    var popularArtists: [Artist] { summary.popularArtists }
+    var recentlyAdded: [Song] { summary.recentlyAdded }
 
     var artistSections: [(key: String, artists: [Artist])] {
         let grouped = Dictionary(grouping: artists, by: \.sectionKey)
@@ -1424,7 +1593,7 @@ final class AppModel {
     }
 
     func song(id: String) -> Song? {
-        library.songs.first { $0.id == id }
+        summary.songsByID[id] ?? library.songs.first { $0.id == id }
     }
 
     func playlist(withID id: String) -> Playlist? {

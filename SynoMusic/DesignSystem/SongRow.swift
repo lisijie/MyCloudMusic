@@ -25,6 +25,17 @@ struct SongRow: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.searchHighlight) private var searchHighlight
+    @State private var swipeOpen = false
+    @GestureState private var dragWidth: CGFloat = 0
+
+    private var swipeOffset: CGFloat {
+        let width = availableSwipeWidth
+        return min(0, max(-width, (swipeOpen ? -width : 0) + dragWidth))
+    }
+
+    private let swipeActionWidth: CGFloat = 58
 
     private var isCurrent: Bool { model.player.currentSong?.id == song.id }
     private var isFavorite: Bool { model.isFavorite(song) }
@@ -36,7 +47,16 @@ struct SongRow: View {
     private var verticalPadding: CGFloat { density == .regular ? 7 : 4 }
 
     var body: some View {
-        HStack(spacing: rowSpacing) {
+        ZStack(alignment: .trailing) {
+            if showMenu && swipeOffset < 0 {
+                swipeActions
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(width: -swipeOffset, alignment: .trailing)
+                    .clipped()
+                    .transition(.identity)
+            }
+
+            HStack(spacing: rowSpacing) {
             if let index {
                 Text(String(format: "%02d", index))
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
@@ -60,7 +80,7 @@ struct SongRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(song.title)
+                    highlightedSearchText(song.title, query: searchHighlight)
                         .font(.system(size: titleSize, weight: density == .regular ? .semibold : .medium))
                         .foregroundStyle(isCurrent ? AppTheme.accent : AppTheme.primaryText(scheme))
                         .lineLimit(1)
@@ -69,11 +89,11 @@ struct SongRow: View {
                     }
                 }
                 HStack(spacing: 5) {
-                    Text(song.unknownSafeArtist)
+                    highlightedSearchText(song.unknownSafeArtist, query: searchHighlight)
                         .lineLimit(1)
                     if showAlbum {
                         Text("·")
-                        Text(song.unknownSafeAlbum)
+                        highlightedSearchText(song.unknownSafeAlbum, query: searchHighlight)
                             .lineLimit(1)
                     }
                 }
@@ -172,39 +192,151 @@ struct SongRow: View {
                 }
                 .accessibilityLabel("更多操作")
             }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, verticalPadding)
-        .background {
-            if isCurrent {
-                RoundedRectangle(cornerRadius: density == .regular ? 14 : 12, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                AppTheme.accent.opacity(0.10),
-                                AppTheme.accent.opacity(0.035)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
             }
+            .padding(.horizontal, 6)
+            .padding(.vertical, verticalPadding)
+            .background {
+                ZStack {
+                    AppTheme.background(scheme)
+                    if isCurrent {
+                        RoundedRectangle(cornerRadius: density == .regular ? 14 : 12, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        AppTheme.accent.opacity(0.10),
+                                        AppTheme.accent.opacity(0.035)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    }
+                }
+            }
+            .offset(x: swipeOffset)
+            .gesture(swipeGesture)
         }
+        .clipShape(Rectangle())
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: swipeOpen)
+        .onDisappear { swipeOpen = false }
         .contentShape(Rectangle())
         .onTapGesture {
-            guard !needsRelink else { return }
-            Haptics.tap()
-            if let onTap {
-                onTap()
+            if swipeOffset != 0 {
+                closeSwipeActions()
             } else {
-                model.play(song, context: context)
+                guard !needsRelink else { return }
+                Haptics.tap()
+                if let onTap {
+                    onTap()
+                } else {
+                    model.play(song, context: context)
+                }
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(song.title)，\(song.unknownSafeArtist)")
+        .accessibilityValue(isCurrent ? "正在播放" : "")
         .accessibilityHint(needsRelink ? "需要重新关联" : "轻点播放，更多操作可用于加入喜欢、歌单或播放队列")
         .accessibilityIdentifier("songRow-\(song.id)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: isFavorite ? "取消喜欢" : "喜欢") {
+            Task { await model.toggleFavorite(song) }
+        }
+        .accessibilityAction(named: "下一首播放") {
+            guard !needsRelink else { return }
+            model.playNext(song)
+        }
+    }
+
+    private var swipeActions: some View {
+        HStack(spacing: 0) {
+            Button {
+                Haptics.tap()
+                Task { await model.toggleFavorite(song) }
+                closeSwipeActions()
+            } label: {
+                swipeActionLabel(
+                    title: isFavorite ? "取消" : "喜欢",
+                    systemImage: isFavorite ? "heart.slash.fill" : "heart.fill",
+                    color: Color(hex: 0xE75480)
+                )
+            }
+            .accessibilityLabel(isFavorite ? "取消喜欢" : "喜欢")
+
+            Button {
+                Haptics.tap()
+                model.playNext(song)
+                closeSwipeActions()
+            } label: {
+                swipeActionLabel(
+                    title: "下一首",
+                    systemImage: "text.line.first.and.arrowtriangle.forward",
+                    color: AppTheme.accent
+                )
+            }
+            .disabled(needsRelink)
+            .accessibilityLabel("下一首播放")
+
+            if !model.localPlaylists.isEmpty {
+                Menu {
+                    ForEach(model.localPlaylists) { playlist in
+                        Button {
+                            Task { await model.add(song, to: playlist) }
+                            closeSwipeActions()
+                        } label: {
+                            Label(playlist.displayName, systemImage: "music.note.list")
+                        }
+                    }
+                } label: {
+                    swipeActionLabel(
+                        title: "歌单",
+                        systemImage: "text.badge.plus",
+                        color: Color(hex: 0x5B657A)
+                    )
+                }
+                .disabled(needsRelink)
+                .accessibilityLabel("加入歌单")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func swipeActionLabel(title: String, systemImage: String, color: Color) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+            Text(title)
+                .font(.system(size: 9, weight: .medium))
+        }
+        .foregroundStyle(.white)
+        .frame(width: swipeActionWidth)
+        .frame(maxHeight: .infinity)
+        .background(color)
+        .contentShape(Rectangle())
+    }
+
+    private var availableSwipeWidth: CGFloat {
+        let actionCount = model.localPlaylists.isEmpty ? 2 : 3
+        return CGFloat(actionCount) * swipeActionWidth
+    }
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 18)
+            .updating($dragWidth) { value, width, _ in
+                guard showMenu,
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                width = value.translation.width
+            }
+            .onEnded { value in
+                guard showMenu,
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                swipeOpen = value.predictedEndTranslation.width < -40
+                    || (swipeOffset < -availableSwipeWidth / 2 && value.translation.width <= 0)
+            }
+    }
+
+    private func closeSwipeActions() {
+        swipeOpen = false
     }
 }
 
@@ -223,6 +355,7 @@ struct SongList: View {
     var accessory: ((Song) -> AnyView)?
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         LazyVStack(spacing: 0) {
@@ -243,6 +376,9 @@ struct SongList: View {
                     if let accessory {
                         accessory(song)
                     }
+                }
+                .onAppear {
+                    model.prefetchArtwork(songs.dropFirst(index + 1).prefix(3))
                 }
                 if index < songs.count - 1 {
                     Divider().overlay(AppTheme.separator(scheme))

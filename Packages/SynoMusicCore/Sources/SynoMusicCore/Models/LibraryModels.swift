@@ -135,12 +135,24 @@ public struct MusicLibrary: Codable, Sendable, Equatable {
 
     public static let empty = MusicLibrary(songs: [], playlists: [], syncedAt: .distantPast)
 
+    public mutating func fillMissingAddedDates(previous: MusicLibrary) {
+        let dates = Dictionary(previous.songs.map { ($0.id, $0.addedAt ?? previous.syncedAt) },
+                               uniquingKeysWith: min)
+        for index in songs.indices where songs[index].addedAt == nil {
+            songs[index].addedAt = dates[songs[index].id] ?? syncedAt
+        }
+    }
+
     public var albums: [Album] { LibraryIndex.albums(from: songs) }
     public var artists: [Artist] { LibraryIndex.artists(from: songs) }
     public var genres: [String] { LibraryIndex.genres(from: songs) }
 
     /// Complete, stable-order manifest, including artwork never opened in the UI.
     public var artworkSources: [SongArtworkSource] {
+        artworkSources(artists: artists, albums: albums)
+    }
+
+    public func artworkSources(artists: [Artist], albums: [Album]) -> [SongArtworkSource] {
         var seen = Set<SongArtworkSource>()
         let candidates = songs.flatMap(\.artworkSources)
             + artists.map { SongArtworkSource.artist(name: $0.name) }

@@ -518,6 +518,18 @@ struct ProfileView: View {
                 divider
 
                 Button {
+                    model.scheduleLibraryArtwork(force: true)
+                } label: {
+                    Label("刷新全部封面", systemImage: "arrow.clockwise")
+                        .font(.subheadline)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .padding(.horizontal, 14)
+                }
+                .disabled(!model.connection.isConnected || model.connection.isDemo || model.isSyncing)
+
+                divider
+
+                Button {
                     showClearArtworkConfirm = true
                 } label: {
                     HStack(spacing: 10) {

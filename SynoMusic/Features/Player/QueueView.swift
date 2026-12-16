@@ -35,6 +35,14 @@ struct QueueView: View {
                                 ForEach(songs) { song in
                                     queueRow(song)
                                         .id(song.id)
+                                        .draggable(song.id)
+                                        .dropDestination(for: String.self) { songIDs, _ in
+                                            guard let songID = songIDs.first,
+                                                  songID != song.id else { return false }
+                                            Haptics.tap()
+                                            model.player.moveQueueItem(songID: songID, before: song.id)
+                                            return true
+                                        }
                                 }
                             }
                         }
@@ -111,6 +119,7 @@ struct QueueView: View {
 
     private func queueRow(_ song: Song) -> some View {
         let isCurrent = song.id == model.player.currentSong?.id
+        let index = orderedSongs.firstIndex(where: { $0.id == song.id })
         return HStack(spacing: 0) {
             Button {
                 guard !isCurrent else { return }
@@ -146,6 +155,16 @@ struct QueueView: View {
             }
             .accessibilityValue(isCurrent ? "正在播放" : "")
             .accessibilityIdentifier("queueSong-\(song.id)")
+            .accessibilityAction(named: "向前移动") {
+                guard let index, index > 0 else { return }
+                let beforeID = orderedSongs[index - 1].id
+                model.player.moveQueueItem(songID: song.id, before: beforeID)
+            }
+            .accessibilityAction(named: "向后移动") {
+                guard let index, index + 1 < orderedSongs.count else { return }
+                let beforeID = index + 2 < orderedSongs.count ? orderedSongs[index + 2].id : nil
+                model.player.moveQueueItem(songID: song.id, before: beforeID)
+            }
 
             Button {
                 model.removeFromQueue(song)
@@ -162,13 +181,18 @@ struct QueueView: View {
         .padding(.leading, 20)
         .padding(.trailing, 6)
         .background(isCurrent ? Color.white.opacity(0.035) : .clear)
+        .accessibilityHint("长按并拖动可调整播放顺序")
     }
 
     private func scrollToCurrent(using proxy: ScrollViewProxy, animated: Bool) {
         guard let songID = model.player.currentSong?.id else { return }
         if animated {
-            withAnimation(.easeInOut(duration: 0.3)) {
+            if reduceMotion {
                 proxy.scrollTo(songID, anchor: .center)
+            } else {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    proxy.scrollTo(songID, anchor: .center)
+                }
             }
         } else {
             proxy.scrollTo(songID, anchor: .center)

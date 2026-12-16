@@ -18,6 +18,10 @@ final class ArtworkManifestTests: XCTestCase {
         XCTAssertTrue(manifest.contains(.album(name: "Album", artist: "Singer")))
         XCTAssertTrue(manifest.contains(.artist(name: "Singer")))
         XCTAssertEqual(manifest.count, Set(manifest).count)
-        XCTAssertEqual(manifest, library.artworkSources)
+        let summary = LibrarySummary(library)
+        XCTAssertEqual(manifest, summary.artworkSources)
+        XCTAssertEqual(summary.albums(for: summary.artists[0], in: library), library.albums)
+        XCTAssertEqual(summary.songsByID["one"], songs.first)
+        XCTAssertEqual(summary.recentlyAdded, Array(songs.reversed()))
     }
 }

@@ -79,7 +79,11 @@ struct RootView: View {
             await model.bootstrap()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.refreshArtworkIfNeeded() }
+            if phase == .active {
+                model.refreshArtworkIfNeeded()
+            } else if phase == .background {
+                model.persistPlaybackState()
+            }
         }
         .onChange(of: model.player.currentSong?.id) { _, _ in
             model.playerDidChange()

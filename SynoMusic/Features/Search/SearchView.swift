@@ -1,16 +1,37 @@
 import SwiftUI
 import SynoMusicCore
 
+extension EnvironmentValues {
+    @Entry var searchHighlight = ""
+}
+
+func highlightedSearchText(_ title: String, query: String) -> Text {
+    guard !query.isEmpty else { return Text(title) }
+    var text = AttributedString(title)
+    if let match = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
+        text[match].foregroundColor = AppTheme.accent
+    }
+    return Text(text)
+}
+
+private enum SearchCategory: String, CaseIterable {
+    case all = "全部", songs = "单曲", artists = "歌手", albums = "专辑", playlists = "歌单"
+
+    func includes(_ category: Self) -> Bool {
+        self == .all || self == category
+    }
+}
+
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @State private var query = ""
+    @State private var results = SearchResults()
+    @State private var isSearching = false
+    @State private var category = SearchCategory.all
+    @State private var songLimit = 40
     @FocusState private var focused: Bool
-
-    private var results: SearchResults {
-        model.searchResults(for: query)
-    }
 
     var body: some View {
         NavigationStack {
@@ -19,6 +40,9 @@ struct SearchView: View {
 
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     recentSearches
+                } else if isSearching {
+                    ProgressView("正在搜索…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if results.isEmpty {
                     EmptyStateView(
                         icon: "magnifyingglass",
@@ -27,19 +51,57 @@ struct SearchView: View {
                     )
                     Spacer()
                 } else {
+                    Picker("搜索分类", selection: $category) {
+                        ForEach(SearchCategory.allCases, id: \.self) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 18)
                     resultsList
+                        .environment(\.searchHighlight, query.trimmingCharacters(in: .whitespacesAndNewlines))
+                        .id(category)
                 }
             }
             .padding(.top, 8)
             .background(AppTheme.background(scheme).ignoresSafeArea())
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: query) {
+                songLimit = 40
+                if query.isEmpty { category = .all }
+            }
             .navigationDestination(for: Route.self) { route in
                 RouteView(route: route)
             }
             .task {
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 focused = true
+            }
+            .task(id: SearchTaskID(
+                query: query,
+                libraryRevision: model.libraryRevision,
+                playlistCount: model.playlists.count
+            )) {
+                let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    results = SearchResults()
+                    isSearching = false
+                    return
+                }
+                isSearching = true
+                do {
+                    try await Task.sleep(for: .milliseconds(200))
+                    let newResults = try await model.searchResults(for: trimmed)
+                    try Task.checkCancellation()
+                    results = newResults
+                    isSearching = false
+                } catch is CancellationError {
+                    // A newer query owns the visible loading state.
+                } catch {
+                    results = SearchResults()
+                    isSearching = false
+                }
             }
         }
         .presentationDragIndicator(.visible)
@@ -163,25 +225,46 @@ struct SearchView: View {
     private var resultsList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
-                if !results.songs.isEmpty {
+                if category.includes(.songs), !results.songs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         resultHeader("单曲", count: results.songs.count)
+                        if category == .songs {
+                            HStack(spacing: 10) {
+                                PlayAllButton { model.playAll(results.songs) }
+                                ShuffleButton { model.playAll(results.songs, shuffled: true) }
+                            }
+                        }
                         SongList(
-                            songs: Array(results.songs.prefix(40)),
+                            songs: Array(results.songs.prefix(visibleSongCount)),
                             context: results.songs,
                             showsIndex: false,
                             showAlbum: true,
                             showDuration: false
                         )
-                        if results.songs.count > 40 {
-                            Text("仅显示前 40 首，输入更精确的关键词试试")
-                                .font(.system(size: 11))
-                                .foregroundStyle(AppTheme.tertiaryText(scheme))
+                        if results.songs.count > visibleSongCount {
+                            Button {
+                                if category == .all {
+                                    category = .songs
+                                } else {
+                                    songLimit += 40
+                                }
+                            } label: {
+                                HStack {
+                                    Text(category == .all ? "查看全部 \(results.songs.count) 首" : "加载更多单曲")
+                                    Spacer()
+                                    Image(systemName: category == .all ? "chevron.right" : "chevron.down")
+                                }
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(AppTheme.accent)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
 
-                if !results.artists.isEmpty {
+                if category.includes(.artists), !results.artists.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         resultHeader("歌手", count: results.artists.count)
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -197,7 +280,7 @@ struct SearchView: View {
                     }
                 }
 
-                if !results.albums.isEmpty {
+                if category.includes(.albums), !results.albums.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         resultHeader("专辑", count: results.albums.count)
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -213,7 +296,7 @@ struct SearchView: View {
                     }
                 }
 
-                if !results.playlists.isEmpty {
+                if category.includes(.playlists), !results.playlists.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         resultHeader("歌单", count: results.playlists.count)
                         ForEach(results.playlists) { playlist in
@@ -221,7 +304,7 @@ struct SearchView: View {
                                 HStack(spacing: 12) {
                                     PlaylistCoverArt(playlist: playlist, size: 50, cornerRadius: 10)
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(playlist.displayName)
+                                        highlightedSearchText(playlist.displayName, query: query.trimmingCharacters(in: .whitespacesAndNewlines))
                                             .font(.system(size: 14, weight: .semibold))
                                             .foregroundStyle(AppTheme.primaryText(scheme))
                                         Text("\(playlist.songCount) 首 · 歌单")
@@ -239,12 +322,33 @@ struct SearchView: View {
                         }
                     }
                 }
+                if categoryIsEmpty {
+                    EmptyStateView(
+                        icon: "magnifyingglass",
+                        title: "没有匹配的\(category.rawValue)",
+                        message: "试试其他分类或关键词。"
+                    )
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 8)
             .padding(.bottom, 30)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var visibleSongCount: Int {
+        category == .all ? 5 : songLimit
+    }
+
+    private var categoryIsEmpty: Bool {
+        switch category {
+        case .all: results.isEmpty
+        case .songs: results.songs.isEmpty
+        case .artists: results.artists.isEmpty
+        case .albums: results.albums.isEmpty
+        case .playlists: results.playlists.isEmpty
+        }
     }
 
     private func resultHeader(_ title: String, count: Int) -> some View {
@@ -274,6 +378,12 @@ struct SearchView: View {
         focused = false
         dismiss()
     }
+}
+
+private struct SearchTaskID: Hashable {
+    let query: String
+    let libraryRevision: Int
+    let playlistCount: Int
 }
 
 /// A simple wrapping layout for recent-search chips.

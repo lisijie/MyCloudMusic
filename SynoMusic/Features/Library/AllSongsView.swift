@@ -2,7 +2,7 @@ import SwiftUI
 import SynoMusicCore
 
 struct AllSongsView: View {
-    enum SortOption: String, CaseIterable, Identifiable {
+    enum SortOption: String, CaseIterable, Identifiable, Sendable {
         case `default` = "默认顺序"
         case title = "按标题"
         case artist = "按歌手"
@@ -16,34 +16,8 @@ struct AllSongsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var query = ""
     @State private var sortOption: SortOption = .default
-
-    private var songs: [Song] {
-        var result = model.songs
-        if !query.isEmpty {
-            result = result.filter { $0.matches(query) }
-        }
-        switch sortOption {
-        case .default:
-            break
-        case .title:
-            result.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        case .artist:
-            result.sort {
-                if $0.artist == $1.artist {
-                    return $0.album.localizedStandardCompare($1.album) == .orderedAscending
-                }
-                return $0.artist.localizedStandardCompare($1.artist) == .orderedAscending
-            }
-        case .album:
-            result.sort {
-                if $0.albumKey == $1.albumKey { return $0.trackNumber < $1.trackNumber }
-                return $0.albumKey.localizedStandardCompare($1.albumKey) == .orderedAscending
-            }
-        case .duration:
-            result.sort { $0.duration < $1.duration }
-        }
-        return result
-    }
+    @State private var songs: [Song] = []
+    @State private var isFiltering = false
 
     var body: some View {
         ScrollView {
@@ -99,7 +73,13 @@ struct AllSongsView: View {
                     }
                 }
 
-                if songs.isEmpty {
+                if isFiltering {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+
+                if songs.isEmpty && !isFiltering {
                     EmptyStateView(
                         icon: "magnifyingglass",
                         title: query.isEmpty ? "还没有歌曲" : "没有找到相关歌曲",
@@ -120,5 +100,57 @@ struct AllSongsView: View {
         .background(AppTheme.background(scheme).ignoresSafeArea())
         .navigationTitle("全部歌曲")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: SongQueryID(
+            query: query,
+            sortOption: sortOption,
+            libraryRevision: model.libraryRevision
+        )) {
+            isFiltering = true
+            do {
+                if !query.isEmpty { try await Task.sleep(for: .milliseconds(200)) }
+                var filtered = try await model.searchSongs(for: query)
+                let selectedSort = sortOption
+                filtered = await Task.detached(priority: .userInitiated) {
+                    Self.sort(filtered, by: selectedSort)
+                }.value
+                try Task.checkCancellation()
+                songs = filtered
+                isFiltering = false
+            } catch is CancellationError {
+                // The task for the next query will replace these results.
+            } catch {
+                songs = []
+                isFiltering = false
+            }
+        }
+    }
+
+    private struct SongQueryID: Hashable {
+        let query: String
+        let sortOption: SortOption
+        let libraryRevision: Int
+    }
+
+    nonisolated private static func sort(_ songs: [Song], by option: SortOption) -> [Song] {
+        switch option {
+        case .default:
+            return songs
+        case .title:
+            return songs.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .artist:
+            return songs.sorted {
+                if $0.artist == $1.artist {
+                    return $0.album.localizedStandardCompare($1.album) == .orderedAscending
+                }
+                return $0.artist.localizedStandardCompare($1.artist) == .orderedAscending
+            }
+        case .album:
+            return songs.sorted {
+                if $0.albumKey == $1.albumKey { return $0.trackNumber < $1.trackNumber }
+                return $0.albumKey.localizedStandardCompare($1.albumKey) == .orderedAscending
+            }
+        case .duration:
+            return songs.sorted { $0.duration < $1.duration }
+        }
     }
 }

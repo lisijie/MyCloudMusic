@@ -114,6 +114,7 @@ struct ArtistAvatar: View {
     var cornerRadius: CGFloat?
     @Environment(AppModel.self) private var model
     @State private var artistImage: UIImage?
+    @Environment(\.displayScale) private var scale
     @State private var loadedArtistID: String?
 
     var body: some View {
@@ -134,12 +135,12 @@ struct ArtistAvatar: View {
         .overlay(
             Circle().strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
         )
-        .task(id: "\(artist.id)#\(model.artworkRevision)") {
+        .task(id: "\(artist.id)#\(model.artistVersion(for: artist))") {
             if loadedArtistID != artist.id {
                 artistImage = nil
                 loadedArtistID = artist.id
             }
-            let image = await model.artistImage(for: artist)
+            let image = await model.artistImage(for: artist, pixels: Int(ceil(size * scale)))
             guard !Task.isCancelled else { return }
             artistImage = image
         }
@@ -147,6 +148,7 @@ struct ArtistAvatar: View {
 }
 
 struct ArtistCircleCard: View {
+    @Environment(\.searchHighlight) private var searchHighlight
     let artist: Artist
     var size: CGFloat = 66
 
@@ -155,7 +157,7 @@ struct ArtistCircleCard: View {
     var body: some View {
         VStack(spacing: 6) {
             ArtistAvatar(artist: artist, size: size)
-            Text(artist.displayName)
+            highlightedSearchText(artist.displayName, query: searchHighlight)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(AppTheme.primaryText(scheme))
                 .lineLimit(1)
@@ -165,6 +167,7 @@ struct ArtistCircleCard: View {
 }
 
 struct AlbumCard: View {
+    @Environment(\.searchHighlight) private var searchHighlight
     let album: Album
     var width: CGFloat = 130
 
@@ -181,11 +184,11 @@ struct AlbumCard: View {
                 }
             }
             .frame(width: width, height: width)
-            Text(album.displayName)
+            highlightedSearchText(album.displayName, query: searchHighlight)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText(scheme))
                 .lineLimit(1)
-            Text(album.displayArtist)
+            highlightedSearchText(album.displayArtist, query: searchHighlight)
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                 .lineLimit(1)

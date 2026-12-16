@@ -6,12 +6,14 @@ struct PlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Layout {
         static let contentInset: CGFloat = 28
         static let controlsBottomInset: CGFloat = 20
     }
 
+    @AppStorage("player.squareArtwork") private var squareArtwork = false
     @State private var showLyrics = false
     @State private var artwork: UIImage?
     @State private var artworkSongID: String?
@@ -34,6 +36,7 @@ struct PlayerView: View {
 
             GeometryReader { geometry in
                 let song = model.player.currentSong
+                let artworkHeight = max(0, min(geometry.size.width - 64, geometry.size.height - 352, 340))
                 ZStack {
                     if let song {
                         VStack(spacing: 0) {
@@ -55,7 +58,7 @@ struct PlayerView: View {
                                     )
                                     .transition(.opacity.combined(with: .move(edge: .trailing)))
                                 } else {
-                                    artworkView(song: song, size: geometry.size)
+                                    artworkView(song: song, diameter: max(0, artworkHeight - 24))
                                         .contentShape(Rectangle())
                                         .onTapGesture { showLyrics = true }
                                         .accessibilityAddTraits(.isButton)
@@ -66,7 +69,7 @@ struct PlayerView: View {
                             }
                             .id(song.id)
                             .frame(maxWidth: .infinity)
-                            .frame(height: max(0, min(geometry.size.width - 64, 340)))
+                            .frame(height: artworkHeight)
                             .contentShape(Rectangle())
                             .offset(x: cardDragOffset)
                             .scaleEffect(1 - min(abs(cardDragOffset) / max(geometry.size.width, 1) * 0.10, 0.05))
@@ -84,7 +87,7 @@ struct PlayerView: View {
                             if !showLyrics {
                                 currentLyricLine
                                     .padding(.horizontal, Layout.contentInset)
-                                    .padding(.bottom, 24)
+                                    .padding(.bottom, 4)
                             }
 
                             songInfo(song)
@@ -119,13 +122,13 @@ struct PlayerView: View {
             }
         }
         .background(Color(hex: 0x050506))
-        .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.9), value: dismissDragOffset)
+        .animation(reduceMotion ? nil : .interactiveSpring(response: 0.28, dampingFraction: 0.9), value: dismissDragOffset)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $model.showQueue) {
             QueueView()
                 .environment(model)
         }
-        .task(id: "\(model.player.currentSong?.id ?? "")#\(model.artworkRevision)") {
+        .task(id: "\(model.player.currentSong?.id ?? "")#\(model.artworkVersion(for: model.player.currentSong))") {
             await loadArtwork()
         }
         .onChange(of: model.player.currentSong?.id) { _, _ in
@@ -215,7 +218,7 @@ struct PlayerView: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
                     .background(.white.opacity(0.10))
                     .clipShape(Circle())
             }
@@ -243,6 +246,12 @@ struct PlayerView: View {
 
             Menu {
                 Button {
+                    squareArtwork.toggle()
+                    showLyrics = false
+                } label: {
+                    Label(squareArtwork ? "切换到黑胶唱片" : "切换到方形封面", systemImage: squareArtwork ? "opticaldisc" : "photo")
+                }
+                Button {
                     Task { await model.toggleFavorite(song) }
                 } label: {
                     Label(model.isFavorite(song) ? "取消喜欢" : "添加到我喜欢", systemImage: model.isFavorite(song) ? "heart.slash" : "heart")
@@ -267,10 +276,11 @@ struct PlayerView: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
                     .background(.white.opacity(0.10))
                     .clipShape(Circle())
             }
+            .accessibilityLabel("更多播放选项")
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 40).onEnded { value in
@@ -331,13 +341,16 @@ struct PlayerView: View {
         }
     }
 
-    private func artworkView(song: Song, size: CGSize) -> some View {
-        let diameter = max(170, min(size.width - 88, 312))
-        return VinylRecordView(
-            song: song,
-            diameter: diameter,
-            isPlaying: model.player.isPlaying
-        )
+    private func artworkView(song: Song, diameter: CGFloat) -> some View {
+        Group {
+            if squareArtwork {
+                SongLeadingArtwork(song: song, cornerRadius: 16)
+                    .frame(width: diameter, height: diameter)
+                    .shadow(color: .black.opacity(0.32), radius: 16, y: 10)
+            } else {
+                VinylRecordView(song: song, diameter: diameter, isPlaying: model.player.isPlaying)
+            }
+        }
         .id(song.id)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 2)
@@ -348,11 +361,11 @@ struct PlayerView: View {
     private func songInfo(_ song: Song) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(song.title)
+                Text(song.unknownSafeTitle)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                 HStack(spacing: 7) {
                     Text(song.unknownSafeArtist)
                         .font(.system(size: 13))
@@ -375,7 +388,7 @@ struct PlayerView: View {
                 Image(systemName: model.isFavorite(song) ? "heart.fill" : "heart")
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(model.isFavorite(song) ? AppTheme.accent : .white.opacity(0.85))
-                    .frame(width: 42, height: 42)
+                    .frame(width: 44, height: 44)
                     .background(.white.opacity(0.10))
                     .clipShape(Circle())
             }
@@ -395,7 +408,9 @@ struct PlayerView: View {
                 } label: {
                     Text(lyric)
                         .lineLimit(1)
-                        .foregroundStyle(.white.opacity(0.42))
+                        .foregroundStyle(.white.opacity(0.64))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
@@ -403,7 +418,7 @@ struct PlayerView: View {
             }
         }
         .font(.system(size: 16))
-        .frame(height: 24)
+        .frame(height: 44)
         .frame(maxWidth: .infinity)
     }
 
@@ -423,7 +438,9 @@ struct PlayerView: View {
             ? scrubFraction
             : (duration > 0 && duration.isFinite ? min(max(model.player.currentTime / duration, 0), 1) : 0)
         let fraction = rawFraction.isFinite ? rawFraction : 0
-        let displayedTime = isScrubbing ? (scrubFraction * duration).isFinite ? scrubFraction * duration : 0 : (model.player.currentTime.isFinite ? model.player.currentTime : 0)
+        let displayedTime = isScrubbing ? fraction * duration : model.player.currentTime
+        let thickness: CGFloat = isScrubbing ? 6 : 3.5
+        let thumb: CGFloat = isScrubbing ? 20 : 13
 
         return VStack(spacing: 3) {
             GeometryReader { geometry in
@@ -431,18 +448,17 @@ struct PlayerView: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(.white.opacity(0.16))
-                        .frame(height: 3.5)
+                        .frame(height: thickness)
                     Capsule()
                         .fill(.white)
-                        .frame(width: max(0, width * fraction), height: 3.5)
+                        .frame(width: max(0, width * fraction), height: thickness)
                     Circle()
                         .fill(.white)
-                        .frame(width: 13, height: 13)
+                        .frame(width: thumb, height: thumb)
                         .shadow(color: .black.opacity(0.25), radius: 3)
-                        .offset(x: max(0, min(width - 13, width * fraction - 6.5)))
-                        .scaleEffect(isScrubbing ? 1.15 : 1)
+                        .offset(x: max(0, min(width - thumb, width * fraction - thumb / 2)))
                 }
-                .frame(height: 22)
+                .frame(height: 44)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -462,15 +478,17 @@ struct PlayerView: View {
                         }
                 )
             }
-            .frame(height: 22)
+            .frame(height: 44)
 
             HStack {
-                Text(isScrubbing ? TimeFormatting.duration(displayedTime) : TimeFormatting.duration(model.player.currentTime))
+                Text(TimeFormatting.duration(displayedTime.isFinite ? displayedTime : 0))
+                    .foregroundStyle(.white.opacity(isScrubbing ? 1 : 0.65))
+                    .scaleEffect(isScrubbing ? 1.25 : 1, anchor: .leading)
                 Spacer()
                 Text(TimeFormatting.duration(duration))
             }
-            .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.38))
+            .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.65))
         }
     }
 
@@ -539,7 +557,7 @@ struct PlayerView: View {
                 model.player.togglePlayPause()
             } label: {
                 Group {
-                    if model.player.isBuffering || model.player.status.isLoading {
+                    if model.player.showsBufferingIndicator {
                         ProgressView()
                             .tint(.white)
                     } else {
@@ -601,7 +619,8 @@ struct PlayerView: View {
                     .lineLimit(2)
                 Spacer()
                 Button("重试") {
-                    model.player.togglePlayPause()
+                    Haptics.tap()
+                    model.player.retryCurrent()
                 }
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(AppTheme.accent)
@@ -676,6 +695,9 @@ struct LyricsPane: View {
     let currentTime: TimeInterval
     var onSeek: (TimeInterval) -> Void
     var onDismiss: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var followsCurrentLine = true
+    @State private var resumeFollowingTask: Task<Void, Never>?
 
     private var currentIndex: Int? {
         lyrics?.index(at: currentTime)
@@ -722,6 +744,7 @@ struct LyricsPane: View {
         .contentShape(Rectangle())
         .onTapGesture { onDismiss() }
         .accessibilityIdentifier("lyricsPane")
+        .onDisappear { resumeFollowingTask?.cancel() }
     }
 
     private var emptyStateDetail: String {
@@ -758,6 +781,11 @@ struct LyricsPane: View {
                 .padding(.vertical, 120)
                 .padding(.horizontal, 8)
             }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { _ in pauseAutomaticFollowing() }
+                    .onEnded { _ in scheduleFollowingResume(using: proxy) }
+            )
             .mask(
                 LinearGradient(
                     stops: [
@@ -771,14 +799,40 @@ struct LyricsPane: View {
                 )
             )
             .onChange(of: currentIndex) { _, index in
-                guard let index else { return }
-                withAnimation(.easeInOut(duration: 0.35)) {
+                guard followsCurrentLine, let index else { return }
+                if reduceMotion {
                     proxy.scrollTo(index, anchor: .center)
+                } else {
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        proxy.scrollTo(index, anchor: .center)
+                    }
                 }
             }
             .onAppear {
                 guard let index = currentIndex else { return }
                 proxy.scrollTo(index, anchor: .center)
+            }
+        }
+    }
+
+    private func pauseAutomaticFollowing() {
+        resumeFollowingTask?.cancel()
+        followsCurrentLine = false
+    }
+
+    private func scheduleFollowingResume(using proxy: ScrollViewProxy) {
+        resumeFollowingTask?.cancel()
+        resumeFollowingTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            followsCurrentLine = true
+            guard let index = currentIndex else { return }
+            if reduceMotion {
+                proxy.scrollTo(index, anchor: .center)
+            } else {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    proxy.scrollTo(index, anchor: .center)
+                }
             }
         }
     }

@@ -15,7 +15,7 @@ public enum RepeatMode: String, Codable, CaseIterable, Sendable {
 }
 
 /// Pure, testable playback order management. The engine owns one of these.
-public struct PlaybackQueue: Sendable, Equatable {
+public struct PlaybackQueue: Codable, Sendable, Equatable {
     public private(set) var songs: [Song]
     public private(set) var order: [Int]
     public private(set) var cursor: Int?
@@ -206,6 +206,27 @@ public struct PlaybackQueue: Sendable, Equatable {
         }
     }
 
+    /// Moves a song in playback order while keeping the current track selected.
+    public mutating func move(songID: String, before beforeSongID: String?) -> Bool {
+        guard let songIndex = songs.firstIndex(where: { $0.id == songID }),
+              let source = order.firstIndex(of: songIndex) else { return false }
+        let currentIndex = current.flatMap { current in songs.firstIndex(where: { $0.id == current.id }) }
+        order.remove(at: source)
+        let destination: Int
+        if let beforeSongID,
+           let beforeIndex = songs.firstIndex(where: { $0.id == beforeSongID }),
+           let position = order.firstIndex(of: beforeIndex) {
+            destination = position
+        } else {
+            destination = order.count
+        }
+        order.insert(songIndex, at: destination)
+        if let currentIndex {
+            cursor = order.firstIndex(of: currentIndex)
+        }
+        return true
+    }
+
     @discardableResult
     public mutating func removeSong(id: String) -> Bool {
         guard let songIndex = songs.firstIndex(where: { $0.id == id }) else { return false }
@@ -244,5 +265,17 @@ public struct PlaybackQueue: Sendable, Equatable {
 
     private func startPosition() -> Int {
         0
+    }
+}
+
+/// A durable transport snapshot. Persisting the queue itself preserves the
+/// shuffled order instead of generating a different order after relaunch.
+public struct PlaybackSnapshot: Codable, Sendable, Equatable {
+    public var queue: PlaybackQueue
+    public var position: TimeInterval
+
+    public init(queue: PlaybackQueue, position: TimeInterval) {
+        self.queue = queue
+        self.position = max(0, position)
     }
 }
