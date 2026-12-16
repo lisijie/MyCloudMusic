@@ -197,7 +197,12 @@ struct SongRow: View {
             .padding(.vertical, verticalPadding)
             .background {
                 ZStack {
-                    AppTheme.background(scheme)
+                    // Only paint the opaque row background while the swipe
+                    // actions are revealed. An always-on background layer per
+                    // row adds an extra full-size layer to every list cell.
+                    if swipeOffset < 0 {
+                        AppTheme.background(scheme)
+                    }
                     if isCurrent {
                         RoundedRectangle(cornerRadius: density == .regular ? 14 : 12, style: .continuous)
                             .fill(
@@ -214,7 +219,11 @@ struct SongRow: View {
                 }
             }
             .offset(x: swipeOffset)
-            .gesture(swipeGesture)
+            // `simultaneousGesture` lets the enclosing ScrollView keep full
+            // ownership of vertical drags. A regular `.gesture` here competed
+            // with the scroll pan recognizer, making vertical scrolling feel
+            // sticky/laggy.
+            .simultaneousGesture(swipeGesture)
         }
         .clipShape(Rectangle())
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: swipeOpen)
@@ -324,6 +333,7 @@ struct SongRow: View {
         DragGesture(minimumDistance: 18)
             .updating($dragWidth) { value, width, _ in
                 guard showMenu,
+                      abs(value.translation.width) > 16,
                       abs(value.translation.width) > abs(value.translation.height) else { return }
                 width = value.translation.width
             }

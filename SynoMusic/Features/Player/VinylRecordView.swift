@@ -19,12 +19,24 @@ struct VinylRecordView: View {
             // Ambient glow in the artwork's palette.
             if showsAmbientEffects {
                 Circle()
-                    .fill(Color(uiColor: ArtworkPalette.palette(for: song.visualSeed).start).opacity(0.28))
-                    .frame(width: diameter * 0.92, height: diameter * 0.92)
-                    .blur(radius: 38)
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color(uiColor: ArtworkPalette.palette(for: song.visualSeed).start).opacity(0.28),
+                                Color(uiColor: ArtworkPalette.palette(for: song.visualSeed).start).opacity(0)
+                            ],
+                            center: .center,
+                            startRadius: diameter * 0.2,
+                            endRadius: diameter * 0.65
+                        )
+                    )
+                    .frame(width: diameter * 1.3, height: diameter * 1.3)
             }
 
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { context in
+            // The 44pt mini-player copy rotates at half the frame rate of the
+            // full-screen record: it looks the same at that size and leaves
+            // more frame budget for scrolling the page underneath.
+            TimelineView(.animation(minimumInterval: showsAmbientEffects ? 1.0 / 30.0 : 1.0 / 15.0, paused: !isPlaying)) { context in
                 let elapsed = isPlaying ? max(0, context.date.timeIntervalSince(spinStartedAt)) : 0
                 let angle = (baseAngle + elapsed * degreesPerSecond).truncatingRemainder(dividingBy: 360)
                 record

@@ -65,10 +65,24 @@ struct ArtworkTile: View {
                     endPoint: .bottomTrailing
                 )
 
+                // A radial gradient produces the same soft highlight as the
+                // old blurred circle without an offscreen blur pass per cell.
+                // Artwork tiles are repeated in every list row, so those blur
+                // passes were the main GPU cost while scrolling.
                 Circle()
-                    .fill(Color.white.opacity(0.14))
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color.white.opacity(0.14),
+                                Color.white.opacity(0.06),
+                                Color.white.opacity(0)
+                            ],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: side * 0.525
+                        )
+                    )
                     .frame(width: side * 1.05, height: side * 1.05)
-                    .blur(radius: side * 0.14)
                     .offset(x: -side * 0.34, y: -side * 0.38)
 
                 Circle()
@@ -235,9 +249,19 @@ struct ArtistMonogramArtwork: View {
                 )
 
                 Circle()
-                    .fill(Color.white.opacity(0.16))
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color.white.opacity(0.16),
+                                Color.white.opacity(0.08),
+                                Color.white.opacity(0)
+                            ],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: side * 0.45
+                        )
+                    )
                     .frame(width: side * 0.9, height: side * 0.9)
-                    .blur(radius: side * 0.18)
                     .offset(x: -side * 0.24, y: -side * 0.28)
 
                 Circle()

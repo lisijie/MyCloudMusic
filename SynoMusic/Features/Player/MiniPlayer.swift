@@ -10,10 +10,6 @@ struct MiniPlayer: View {
 
     var body: some View {
         if let song = model.player.currentSong {
-            let progress = model.player.duration > 0
-                ? min(max(model.player.currentTime / model.player.duration, 0), 1)
-                : 0
-
             HStack(spacing: 8) {
                 Button {
                     model.showPlayer = true
@@ -91,14 +87,9 @@ struct MiniPlayer: View {
                 scheme: scheme
             )
             .overlay(alignment: .bottomLeading) {
-                GeometryReader { geometry in
-                    Capsule()
-                        .fill(AppTheme.accent)
-                        .frame(width: max(0, geometry.size.width * progress), height: 2)
-                        .offset(y: -0.5)
-                }
-                .frame(height: 2)
-                .padding(.horizontal, 14)
+                MiniPlayerProgressBar()
+                    .frame(height: 2)
+                    .padding(.horizontal, 14)
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -138,6 +129,25 @@ struct MiniPlayer: View {
     private var miniPlayerControlLabel: String {
         if case .failed = model.player.status { return "重试播放" }
         return model.player.isPlaying ? "暂停" : "播放"
+    }
+}
+
+/// Reads the playback clock in its own tiny view so the 4 Hz progress updates
+/// do not rebuild the whole mini player (material, controls, context menu)
+/// while the page underneath is scrolling.
+private struct MiniPlayerProgressBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        GeometryReader { geometry in
+            let progress = model.player.duration > 0
+                ? min(max(model.player.currentTime / model.player.duration, 0), 1)
+                : 0
+            Capsule()
+                .fill(AppTheme.accent)
+                .frame(width: max(0, geometry.size.width * progress), height: 2)
+                .offset(y: -0.5)
+        }
     }
 }
 

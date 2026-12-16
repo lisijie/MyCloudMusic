@@ -6,6 +6,8 @@ struct SectionHeader: View {
     let title: String
     var subtitle: String?
     var actionTitle: String?
+    /// Glyph shown after the action title; the default is a chevron.
+    var actionIcon: String?
     var action: (() -> Void)?
     var actionAccessibilityIdentifier: String?
 
@@ -26,9 +28,9 @@ struct SectionHeader: View {
             Spacer()
             if let actionTitle, let action {
                 Button(action: action) {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 4) {
                         Text(actionTitle)
-                        Image(systemName: "chevron.right")
+                        Image(systemName: actionIcon ?? "chevron.right")
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .font(.system(size: 12, weight: .medium))

@@ -20,10 +20,6 @@ struct ProfileView: View {
                     demoExplainer
                 }
 
-                if !model.recentSongs.isEmpty {
-                    recentSection
-                }
-
                 serverSection
                 playbackSection
                 cacheSection
@@ -203,39 +199,6 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppTheme.accent.opacity(0.07))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private var recentSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("最近播放")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText(scheme))
-                Spacer()
-                Button {
-                    model.playAll(model.recentSongs)
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "play.fill").font(.system(size: 9, weight: .bold))
-                        Text("播放全部")
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(AppTheme.accent)
-                }
-                .buttonStyle(.plain)
-            }
-            SongList(
-                songs: Array(model.recentSongs.prefix(3)),
-                context: model.recentSongs,
-                showsIndex: false,
-                showAlbum: false,
-                showMenu: false,
-                showDuration: false,
-                density: .compact
-            )
-            .padding(.vertical, 4)
-            .cardStyle(scheme, radius: 16)
-        }
     }
 
     private var serverSection: some View {

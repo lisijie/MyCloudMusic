@@ -25,7 +25,7 @@ struct HomeView: View {
                     recentSection
                     if !model.recentlyAdded.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            SectionHeader(title: "最近添加", actionTitle: "播放全部") {
+                            SectionHeader(title: "最近添加", actionTitle: "播放全部", actionIcon: "play.fill") {
                                 model.playAll(model.recentlyAdded)
                             }
                             SongList(
@@ -298,7 +298,7 @@ struct HomeView: View {
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !model.recentSongs.isEmpty {
-                SectionHeader(title: "最近播放", actionTitle: "播放全部") {
+                SectionHeader(title: "最近播放", actionTitle: "播放全部", actionIcon: "play.fill") {
                     model.playAll(model.recentSongs)
                 }
                 SongList(

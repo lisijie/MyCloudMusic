@@ -17,8 +17,6 @@ struct PlayerView: View {
     @State private var showLyrics = false
     @State private var artwork: UIImage?
     @State private var artworkSongID: String?
-    @State private var isScrubbing = false
-    @State private var scrubFraction: Double = 0
     @State private var trackTransitionDirection: CGFloat = 1
     @GestureState private var cardDragOffset: CGFloat = 0
     @GestureState private var dismissDragOffset: CGFloat = 0
@@ -52,7 +50,6 @@ struct PlayerView: View {
                                         lyrics: model.currentLyrics,
                                         onlineLookupEnabled: model.onlineLyricsEnabled,
                                         isLoading: model.lyricsLoading,
-                                        currentTime: model.player.currentTime,
                                         onSeek: { model.player.seek(to: $0) },
                                         onDismiss: { showLyrics = false }
                                     )
@@ -85,7 +82,9 @@ struct PlayerView: View {
                             Spacer(minLength: 8)
 
                             if !showLyrics {
-                                currentLyricLine
+                                PlayerLyricPreview {
+                                    withAnimation(.easeInOut(duration: 0.25)) { showLyrics = true }
+                                }
                                     .padding(.horizontal, Layout.contentInset)
                                     .padding(.bottom, 4)
                             }
@@ -94,7 +93,7 @@ struct PlayerView: View {
                                 .padding(.horizontal, Layout.contentInset)
                                 .padding(.top, showLyrics ? 8 : 0)
 
-                            progressBar(song)
+                            PlayerProgressBar(song: song)
                                 .padding(.horizontal, Layout.contentInset)
                                 .padding(.top, 10)
 
@@ -130,10 +129,6 @@ struct PlayerView: View {
         }
         .task(id: "\(model.player.currentSong?.id ?? "")#\(model.artworkVersion(for: model.player.currentSong))") {
             await loadArtwork()
-        }
-        .onChange(of: model.player.currentSong?.id) { _, _ in
-            isScrubbing = false
-            scrubFraction = 0
         }
         .simultaneousGesture(dismissGesture)
     }
@@ -244,43 +239,8 @@ struct PlayerView: View {
             }
             .frame(maxWidth: .infinity)
 
-            Menu {
-                Button {
-                    squareArtwork.toggle()
-                    showLyrics = false
-                } label: {
-                    Label(squareArtwork ? "切换到黑胶唱片" : "切换到方形封面", systemImage: squareArtwork ? "opticaldisc" : "photo")
-                }
-                Button {
-                    Task { await model.toggleFavorite(song) }
-                } label: {
-                    Label(model.isFavorite(song) ? "取消喜欢" : "添加到我喜欢", systemImage: model.isFavorite(song) ? "heart.slash" : "heart")
-                }
-                Divider()
-                Menu {
-                    Button("关闭定时") { model.cancelSleepTimer() }
-                    Button("15 分钟") { model.startSleepTimer(minutes: 15) }
-                    Button("30 分钟") { model.startSleepTimer(minutes: 30) }
-                    Button("60 分钟") { model.startSleepTimer(minutes: 60) }
-                } label: {
-                    Label("睡眠定时", systemImage: "moon.zzz")
-                }
-                Divider()
-                Button(role: .destructive) {
-                    model.player.stopAndClear()
-                    dismiss()
-                } label: {
-                    Label("停止播放", systemImage: "stop.fill")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.10))
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("更多播放选项")
+            PlayerMoreMenu(song: song, showLyrics: $showLyrics)
+                .equatable()
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 40).onEnded { value in
@@ -395,100 +355,6 @@ struct PlayerView: View {
             .buttonStyle(PressableButtonStyle())
             .accessibilityLabel(model.isFavorite(song) ? "取消喜欢" : "喜欢")
 
-        }
-    }
-
-    private var currentLyricLine: some View {
-        Group {
-            if model.lyricsLoading {
-                Text("歌词加载中…")
-            } else if let lyric = currentLyricText {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.25)) { showLyrics = true }
-                } label: {
-                    Text(lyric)
-                        .lineLimit(1)
-                        .foregroundStyle(.white.opacity(0.64))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } else {
-                Text(" ")
-            }
-        }
-        .font(.system(size: 16))
-        .frame(height: 44)
-        .frame(maxWidth: .infinity)
-    }
-
-    private var currentLyricText: String? {
-        guard let lyrics = model.currentLyrics, lyrics.isSynced,
-              let index = lyrics.index(at: model.player.currentTime),
-              lyrics.lines.indices.contains(index) else { return nil }
-        let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespaces)
-        return text.isEmpty ? nil : text
-    }
-
-    // MARK: - Progress
-
-    private func progressBar(_ song: Song) -> some View {
-        let duration = max(model.player.duration, song.duration)
-        let rawFraction = isScrubbing
-            ? scrubFraction
-            : (duration > 0 && duration.isFinite ? min(max(model.player.currentTime / duration, 0), 1) : 0)
-        let fraction = rawFraction.isFinite ? rawFraction : 0
-        let displayedTime = isScrubbing ? fraction * duration : model.player.currentTime
-        let thickness: CGFloat = isScrubbing ? 6 : 3.5
-        let thumb: CGFloat = isScrubbing ? 20 : 13
-
-        return VStack(spacing: 3) {
-            GeometryReader { geometry in
-                let width = geometry.size.width
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.white.opacity(0.16))
-                        .frame(height: thickness)
-                    Capsule()
-                        .fill(.white)
-                        .frame(width: max(0, width * fraction), height: thickness)
-                    Circle()
-                        .fill(.white)
-                        .frame(width: thumb, height: thumb)
-                        .shadow(color: .black.opacity(0.25), radius: 3)
-                        .offset(x: max(0, min(width - thumb, width * fraction - thumb / 2)))
-                }
-                .frame(height: 44)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if !isScrubbing {
-                                isScrubbing = true
-                                model.player.isScrubbing = true
-                            }
-                            scrubFraction = min(max(value.location.x / max(width, 1), 0), 1)
-                        }
-                        .onEnded { _ in
-                            let target = scrubFraction * duration
-                            model.player.seek(to: target)
-                            model.player.isScrubbing = false
-                            isScrubbing = false
-                            model.playerDidChange()
-                        }
-                )
-            }
-            .frame(height: 44)
-
-            HStack {
-                Text(TimeFormatting.duration(displayedTime.isFinite ? displayedTime : 0))
-                    .foregroundStyle(.white.opacity(isScrubbing ? 1 : 0.65))
-                    .scaleEffect(isScrubbing ? 1.25 : 1, anchor: .leading)
-                Spacer()
-                Text(TimeFormatting.duration(duration))
-            }
-            .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.65))
         }
     }
 
@@ -686,21 +552,183 @@ struct PlayerView: View {
     }
 }
 
+// MARK: - Playback-clock views
+
+/// The lyric preview and the progress bar are the only parts of the player
+/// that read `PlayerEngine.currentTime`, which ticks four times a second.
+/// Keeping that dependency inside these small subviews stops the whole player
+/// (and the open `Menu` in its top bar) from being rebuilt on every tick.
+private struct PlayerLyricPreview: View {
+    @Environment(AppModel.self) private var model
+    var onOpen: () -> Void
+
+    var body: some View {
+        Group {
+            if model.lyricsLoading {
+                Text("歌词加载中…")
+            } else if let lyric = currentLyricText {
+                Button(action: onOpen) {
+                    Text(lyric)
+                        .lineLimit(1)
+                        .foregroundStyle(.white.opacity(0.64))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(" ")
+            }
+        }
+        .font(.system(size: 16))
+        .frame(height: 44)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var currentLyricText: String? {
+        guard let lyrics = model.currentLyrics, lyrics.isSynced,
+              let index = lyrics.index(at: model.player.currentTime),
+              lyrics.lines.indices.contains(index) else { return nil }
+        let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : text
+    }
+}
+
+private struct PlayerProgressBar: View {
+    let song: Song
+    @Environment(AppModel.self) private var model
+    @State private var isScrubbing = false
+    @State private var scrubFraction: Double = 0
+
+    var body: some View {
+        let duration = max(model.player.duration, song.duration)
+        let rawFraction = isScrubbing
+            ? scrubFraction
+            : (duration > 0 && duration.isFinite ? min(max(model.player.currentTime / duration, 0), 1) : 0)
+        let fraction = rawFraction.isFinite ? rawFraction : 0
+        let displayedTime = isScrubbing ? fraction * duration : model.player.currentTime
+        let thickness: CGFloat = isScrubbing ? 6 : 3.5
+        let thumb: CGFloat = isScrubbing ? 20 : 13
+
+        VStack(spacing: 3) {
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(.white.opacity(0.16))
+                        .frame(height: thickness)
+                    Capsule()
+                        .fill(.white)
+                        .frame(width: max(0, width * fraction), height: thickness)
+                    Circle()
+                        .fill(.white)
+                        .frame(width: thumb, height: thumb)
+                        .shadow(color: .black.opacity(0.25), radius: 3)
+                        .offset(x: max(0, min(width - thumb, width * fraction - thumb / 2)))
+                }
+                .frame(height: 44)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if !isScrubbing {
+                                isScrubbing = true
+                                model.player.isScrubbing = true
+                            }
+                            scrubFraction = min(max(value.location.x / max(width, 1), 0), 1)
+                        }
+                        .onEnded { _ in
+                            let target = scrubFraction * duration
+                            model.player.seek(to: target)
+                            model.player.isScrubbing = false
+                            isScrubbing = false
+                            model.playerDidChange()
+                        }
+                )
+            }
+            .frame(height: 44)
+
+            HStack {
+                Text(TimeFormatting.duration(displayedTime.isFinite ? displayedTime : 0))
+                    .foregroundStyle(.white.opacity(isScrubbing ? 1 : 0.65))
+                    .scaleEffect(isScrubbing ? 1.25 : 1, anchor: .leading)
+                Spacer()
+                Text(TimeFormatting.duration(duration))
+            }
+            .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.65))
+        }
+        .onChange(of: song.id) { _, _ in
+            if isScrubbing { model.player.isScrubbing = false }
+            isScrubbing = false
+            scrubFraction = 0
+        }
+    }
+}
+
+/// Isolated, equatable so unrelated player updates never rebuild the presented
+/// `Menu` (which made UIKit dismiss/re-present it in a visible flash).
+private struct PlayerMoreMenu: View, Equatable {
+    let song: Song
+    @Binding var showLyrics: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("player.squareArtwork") private var squareArtwork = false
+
+    static func == (lhs: PlayerMoreMenu, rhs: PlayerMoreMenu) -> Bool {
+        lhs.song.id == rhs.song.id
+    }
+
+    var body: some View {
+        Menu {
+            Button {
+                squareArtwork.toggle()
+                showLyrics = false
+            } label: {
+                Label(squareArtwork ? "切换到黑胶唱片" : "切换到方形封面", systemImage: squareArtwork ? "opticaldisc" : "photo")
+            }
+            Divider()
+            Menu {
+                Button("关闭定时") { model.cancelSleepTimer() }
+                Button("15 分钟") { model.startSleepTimer(minutes: 15) }
+                Button("30 分钟") { model.startSleepTimer(minutes: 30) }
+                Button("60 分钟") { model.startSleepTimer(minutes: 60) }
+            } label: {
+                Label("睡眠定时", systemImage: "moon.zzz")
+            }
+            Divider()
+            Button(role: .destructive) {
+                model.player.stopAndClear()
+                dismiss()
+            } label: {
+                Label("停止播放", systemImage: "stop.fill")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.10))
+                .clipShape(Circle())
+        }
+        .accessibilityLabel("更多播放选项")
+    }
+}
+
 // MARK: - Lyrics
 
 struct LyricsPane: View {
     let lyrics: Lyrics?
     let onlineLookupEnabled: Bool
     let isLoading: Bool
-    let currentTime: TimeInterval
     var onSeek: (TimeInterval) -> Void
     var onDismiss: () -> Void
+    @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var followsCurrentLine = true
     @State private var resumeFollowingTask: Task<Void, Never>?
 
     private var currentIndex: Int? {
-        lyrics?.index(at: currentTime)
+        lyrics?.index(at: model.player.currentTime)
     }
 
     var body: some View {
