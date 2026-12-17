@@ -377,6 +377,19 @@ final class SynoMusicUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end)
     }
 
+    func testTemporaryHomeScrollPerf() throws {
+        app.terminate()
+        app.launchArguments = ["-demo", "-autoplay"]
+        app.launch()
+        XCTAssertTrue(app.buttons["homeAllSongs"].waitForExistence(timeout: 20))
+        sleep(2)
+        let metric = XCTOSSignpostMetric.scrollingAndDecelerationMetric
+        measure(metrics: [metric]) {
+            app.swipeUp()
+            app.swipeDown()
+        }
+    }
+
     private func snap(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

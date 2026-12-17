@@ -14,7 +14,10 @@ struct PlayerView: View {
     }
 
     @AppStorage("player.squareArtwork") private var squareArtwork = false
+    @AppStorage("player.levelEffectEnabled") private var levelEffectEnabled = true
+    @AppStorage("player.levelEffectStyle") private var levelEffectStyleRaw = PlayerLevelEffectStyle.fluid.rawValue
     @State private var showLyrics = false
+    @State private var showMoreMenu = false
     @State private var artwork: UIImage?
     @State private var artworkSongID: String?
     @State private var trackTransitionDirection: CGFloat = 1
@@ -34,7 +37,17 @@ struct PlayerView: View {
 
             GeometryReader { geometry in
                 let song = model.player.currentSong
-                let artworkHeight = max(0, min(geometry.size.width - 64, geometry.size.height - 352, 340))
+                let levelStyle = PlayerLevelEffectStyle(rawValue: levelEffectStyleRaw) ?? .fluid
+                let showsLevelEffect = levelEffectEnabled && !showLyrics
+                let levelBandHeight: CGFloat = showsLevelEffect && levelStyle != .orbit ? 62 : 0
+                let artworkHeight = max(
+                    0,
+                    min(geometry.size.width - 64, geometry.size.height - 352 - levelBandHeight, 340)
+                )
+                let artworkDiameter = max(
+                    0,
+                    artworkHeight - 24 - (showsLevelEffect && levelStyle == .orbit ? 30 : 0)
+                )
                 ZStack {
                     if let song {
                         VStack(spacing: 0) {
@@ -55,7 +68,7 @@ struct PlayerView: View {
                                     )
                                     .transition(.opacity.combined(with: .move(edge: .trailing)))
                                 } else {
-                                    artworkView(song: song, diameter: max(0, artworkHeight - 24))
+                                    artworkView(song: song, diameter: artworkDiameter)
                                         .contentShape(Rectangle())
                                         .onTapGesture { showLyrics = true }
                                         .accessibilityAddTraits(.isButton)
@@ -67,6 +80,18 @@ struct PlayerView: View {
                             .id(song.id)
                             .frame(maxWidth: .infinity)
                             .frame(height: artworkHeight)
+                            .overlay {
+                                if showsLevelEffect, levelStyle == .orbit {
+                                    PlayerLevelEffect(
+                                        style: .orbit,
+                                        isPlaying: model.player.isPlaying,
+                                        artworkDiameter: artworkDiameter,
+                                        seed: song.visualSeed,
+                                        levels: model.player.audioLevels,
+                                        isSquareArtwork: squareArtwork
+                                    )
+                                }
+                            }
                             .contentShape(Rectangle())
                             .offset(x: cardDragOffset)
                             .scaleEffect(1 - min(abs(cardDragOffset) / max(geometry.size.width, 1) * 0.10, 0.05))
@@ -78,6 +103,20 @@ struct PlayerView: View {
                             .transition(trackCardTransition)
                             .simultaneousGesture(trackSwipeGesture)
                             .animation(.easeInOut(duration: 0.28), value: showLyrics)
+
+                            if showsLevelEffect, levelStyle != .orbit {
+                                PlayerLevelEffect(
+                                    style: levelStyle,
+                                    isPlaying: model.player.isPlaying,
+                                    artworkDiameter: artworkDiameter,
+                                    seed: song.visualSeed,
+                                    levels: model.player.audioLevels,
+                                    isSquareArtwork: squareArtwork
+                                )
+                                .frame(height: levelBandHeight)
+                                .padding(.horizontal, Layout.contentInset)
+                                .transition(.opacity)
+                            }
 
                             Spacer(minLength: 8)
 
@@ -114,10 +153,31 @@ struct PlayerView: View {
                     } else {
                         emptyState
                     }
+
+                    if showMoreMenu, let song {
+                        // Tap anywhere outside the compact menu to dismiss it.
+                        Color.black.opacity(0.001)
+                            .contentShape(Rectangle())
+                            .ignoresSafeArea()
+                            .onTapGesture { showMoreMenu = false }
+                            .zIndex(30)
+
+                        PlayerMoreMenuPanel(
+                            song: song,
+                            showLyrics: $showLyrics,
+                            onDismiss: { showMoreMenu = false }
+                        )
+                        .padding(.top, 62)
+                        .padding(.trailing, Layout.contentInset)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topTrailing)))
+                        .zIndex(31)
+                    }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .offset(y: dismissDragOffset)
                 .scaleEffect(1 - min(dismissDragOffset / max(geometry.size.height, 1), 0.06))
+                .animation(.easeOut(duration: 0.16), value: showMoreMenu)
             }
         }
         .background(Color(hex: 0x050506))
@@ -185,14 +245,14 @@ struct PlayerView: View {
     private var dismissGesture: some Gesture {
         DragGesture(minimumDistance: 24)
             .updating($dismissDragOffset) { value, offset, _ in
-                guard !showLyrics else { return }
+                guard !showLyrics, !showMoreMenu else { return }
                 let translation = value.translation
                 guard translation.height > 0,
                       translation.height > abs(translation.width) * 1.2 else { return }
                 offset = translation.height
             }
             .onEnded { value in
-                guard !showLyrics else { return }
+                guard !showLyrics, !showMoreMenu else { return }
                 let translation = value.translation
                 guard translation.height > 0,
                       translation.height > abs(translation.width) * 1.2 else { return }
@@ -239,14 +299,16 @@ struct PlayerView: View {
             }
             .frame(maxWidth: .infinity)
 
-            PlayerMoreMenu(song: song, showLyrics: $showLyrics)
-                .equatable()
+            PlayerMoreMenuButton(isPresented: showMoreMenu) {
+                showMoreMenu.toggle()
+            }
+            .equatable()
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 40).onEnded { value in
                 // While lyrics are shown the global swipe-down handler is
                 // disabled, so the top bar keeps its own collapse gesture.
-                guard showLyrics else { return }
+                guard showLyrics, !showMoreMenu else { return }
                 if value.translation.height > 90, abs(value.translation.width) < 100 {
                     dismiss()
                 }
@@ -665,52 +727,693 @@ private struct PlayerProgressBar: View {
     }
 }
 
-/// Isolated, equatable so unrelated player updates never rebuild the presented
-/// `Menu` (which made UIKit dismiss/re-present it in a visible flash).
-private struct PlayerMoreMenu: View, Equatable {
-    let song: Song
-    @Binding var showLyrics: Bool
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("player.squareArtwork") private var squareArtwork = false
+/// The top-bar trigger for the compact player options panel. It is kept
+/// separate from the panel so re-evaluating the player never rebuilds (or
+/// flickers) a presented menu.
+private struct PlayerMoreMenuButton: View, Equatable {
+    let isPresented: Bool
+    let action: () -> Void
 
-    static func == (lhs: PlayerMoreMenu, rhs: PlayerMoreMenu) -> Bool {
-        lhs.song.id == rhs.song.id
+    static func == (lhs: PlayerMoreMenuButton, rhs: PlayerMoreMenuButton) -> Bool {
+        lhs.isPresented == rhs.isPresented
     }
 
     var body: some View {
-        Menu {
-            Button {
-                squareArtwork.toggle()
-                showLyrics = false
-            } label: {
-                Label(squareArtwork ? "切换到黑胶唱片" : "切换到方形封面", systemImage: squareArtwork ? "opticaldisc" : "photo")
-            }
-            Divider()
-            Menu {
-                Button("关闭定时") { model.cancelSleepTimer() }
-                Button("15 分钟") { model.startSleepTimer(minutes: 15) }
-                Button("30 分钟") { model.startSleepTimer(minutes: 30) }
-                Button("60 分钟") { model.startSleepTimer(minutes: 60) }
-            } label: {
-                Label("睡眠定时", systemImage: "moon.zzz")
-            }
-            Divider()
-            Button(role: .destructive) {
-                model.player.stopAndClear()
-                dismiss()
-            } label: {
-                Label("停止播放", systemImage: "stop.fill")
-            }
-        } label: {
+        Button(action: action) {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(.white.opacity(isPresented ? 1 : 0.9))
                 .frame(width: 44, height: 44)
-                .background(.white.opacity(0.10))
+                .background(.white.opacity(isPresented ? 0.18 : 0.10))
                 .clipShape(Circle())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("更多播放选项")
+        .accessibilityIdentifier("playerMoreButton")
+    }
+}
+
+/// A compact, self-drawn menu. The system menu rendered its rows at the full
+/// body text size, which looked oversized next to the small player controls.
+private struct PlayerMoreMenuPanel: View {
+    let song: Song
+    @Binding var showLyrics: Bool
+    let onDismiss: () -> Void
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("player.squareArtwork") private var squareArtwork = false
+    @AppStorage("player.levelEffectEnabled") private var levelEffectEnabled = true
+    @AppStorage("player.levelEffectStyle") private var levelEffectStyleRaw = PlayerLevelEffectStyle.fluid.rawValue
+    @State private var expanded: ExpandableSection?
+
+    private enum ExpandableSection {
+        case style
+        case timer
+    }
+
+    private var currentStyle: PlayerLevelEffectStyle {
+        PlayerLevelEffectStyle(rawValue: levelEffectStyleRaw) ?? .fluid
+    }
+
+    private var sleepTimerDetail: String? {
+        guard let end = model.sleepTimerEnd else { return nil }
+        let remaining = end.timeIntervalSinceNow
+        guard remaining > 0 else { return nil }
+        return "\(max(1, Int(ceil(remaining / 60)))) 分"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            menuRow(
+                title: squareArtwork ? "切换到黑胶唱片" : "切换到方形封面",
+                icon: squareArtwork ? "opticaldisc" : "photo"
+            ) {
+                squareArtwork.toggle()
+                showLyrics = false
+                onDismiss()
+            }
+
+            separator
+
+            toggleRow
+
+            expandableRow(
+                title: "电平样式",
+                icon: "slider.horizontal.3",
+                detail: currentStyle.title,
+                isExpanded: expanded == .style
+            ) {
+                toggleSection(.style)
+            }
+            if expanded == .style { stylePicker }
+
+            expandableRow(
+                title: "睡眠定时",
+                icon: "moon.zzz",
+                detail: sleepTimerDetail,
+                isExpanded: expanded == .timer
+            ) {
+                toggleSection(.timer)
+            }
+            if expanded == .timer { timerPicker }
+
+            separator
+
+            menuRow(title: "停止播放", icon: "stop.fill", destructive: true) {
+                model.player.stopAndClear()
+                onDismiss()
+                dismiss()
+            }
+        }
+        .padding(6)
+        .frame(width: 214)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.white.opacity(0.12), lineWidth: 0.6)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+        .accessibilityIdentifier("playerMoreMenu")
+    }
+
+    private var separator: some View {
+        Rectangle()
+            .fill(.white.opacity(0.08))
+            .frame(height: 0.5)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 4)
+    }
+
+    private func menuRow(
+        title: String,
+        icon: String,
+        destructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(destructive ? Color(hex: 0xFF6B72) : AppTheme.accent)
+                    .frame(width: 16)
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(destructive ? Color(hex: 0xFF6B72) : Color.white.opacity(0.92))
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var toggleRow: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "waveform")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AppTheme.accent)
+                .frame(width: 16)
+            Text("电平特效")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.92))
+            Spacer(minLength: 4)
+            Toggle("电平特效", isOn: $levelEffectEnabled)
+                .labelsHidden()
+                .tint(AppTheme.accent)
+                .scaleEffect(0.72, anchor: .trailing)
+                .frame(width: 44, height: 22)
+                .accessibilityLabel("电平特效")
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 34)
+    }
+
+    private func expandableRow(
+        title: String,
+        icon: String,
+        detail: String?,
+        isExpanded: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppTheme.accent)
+                    .frame(width: 16)
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.92))
+                Spacer(minLength: 4)
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.35))
+                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var stylePicker: some View {
+        HStack(spacing: 6) {
+            ForEach(PlayerLevelEffectStyle.allCases) { style in
+                let isSelected = style == currentStyle
+                Button {
+                    levelEffectStyleRaw = style.rawValue
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: style.symbol)
+                            .font(.system(size: 9, weight: .semibold))
+                        Text(style.title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.6))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(isSelected ? AppTheme.accent.opacity(0.35) : Color.white.opacity(0.06))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isSelected ? AppTheme.accent.opacity(0.85) : .clear, lineWidth: 0.8)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(style.title)
+                .accessibilityValue(isSelected ? "当前样式" : "")
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.bottom, 4)
+    }
+
+    private var timerPicker: some View {
+        HStack(spacing: 5) {
+            sleepButton(title: "关闭") {
+                model.cancelSleepTimer()
+                onDismiss()
+            }
+            sleepButton(title: "15分") {
+                model.startSleepTimer(minutes: 15)
+                onDismiss()
+            }
+            sleepButton(title: "30分") {
+                model.startSleepTimer(minutes: 30)
+                onDismiss()
+            }
+            sleepButton(title: "60分") {
+                model.startSleepTimer(minutes: 60)
+                onDismiss()
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.bottom, 4)
+    }
+
+    private func sleepButton(title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.8))
+                .frame(maxWidth: .infinity)
+                .frame(height: 27)
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toggleSection(_ section: ExpandableSection) {
+        withAnimation(.easeOut(duration: 0.16)) {
+            expanded = expanded == section ? nil : section
+        }
+    }
+}
+
+// MARK: - Level effects
+
+enum PlayerLevelEffectStyle: String, CaseIterable, Identifiable {
+    /// The raw value stays "wave" so previously saved preferences map onto
+    /// the fluid sound-wave style.
+    case fluid = "wave"
+    case bars
+    case orbit
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fluid: return "流体"
+        case .bars: return "柱状"
+        case .orbit: return "环绕"
+        }
+    }
+
+    /// Symbol shown in the style picker for the unselected options.
+    var symbol: String {
+        switch self {
+        case .fluid: return "water.waves"
+        case .bars: return "chart.bar.fill"
+        case .orbit: return "record.circle"
+        }
+    }
+}
+
+/// Real-time audio level visualizer powered by `AudioLevelMonitor`.
+///
+/// The monitor publishes FFT band levels and a down-sampled waveform from the
+/// decoded PCM of the current player item. They are read inside the
+/// `TimelineView`/`Canvas` draw pass, so level updates never invalidate the
+/// surrounding `PlayerView`. Colors follow the song's background palette.
+private struct PlayerLevelEffect: View {
+    let style: PlayerLevelEffectStyle
+    let isPlaying: Bool
+    let artworkDiameter: CGFloat
+    let seed: UInt64
+    let levels: AudioLevelMonitor
+    var isSquareArtwork = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var isRefreshing: Bool {
+        isPlaying && scenePhase == .active
+    }
+
+    var body: some View {
+        let palette = ArtworkPalette.palette(for: seed)
+        TimelineView(.animation(
+            minimumInterval: reduceMotion ? 0.5 : 1.0 / 24.0,
+            paused: !isRefreshing
+        )) { timeline in
+            Canvas { context, size in
+                let frame = isPlaying ? levels.snapshot() : .empty
+                let time = (isRefreshing && !reduceMotion)
+                    ? timeline.date.timeIntervalSinceReferenceDate : 0
+                switch style {
+                case .fluid:
+                    drawFluid(&context, size: size, frame: frame, palette: palette, time: time)
+                case .bars:
+                    drawBars(&context, size: size, frame: frame, palette: palette)
+                case .orbit:
+                    drawOrbit(&context, size: size, frame: frame, palette: palette)
+                }
+            }
+        }
+        .id(isPlaying)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Colors
+
+    private func adjustedColor(
+        _ color: UIColor,
+        saturationDelta: CGFloat = 0,
+        brightnessDelta: CGFloat = 0
+    ) -> Color {
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return Color(uiColor: color)
+        }
+        return Color(uiColor: UIColor(
+            hue: hue,
+            saturation: min(1, max(0, saturation + saturationDelta)),
+            brightness: min(1, max(0, brightness + brightnessDelta)),
+            alpha: 1
+        ))
+    }
+
+    private func interpolatedBand(_ bands: [Float], at position: CGFloat) -> Double {
+        guard !bands.isEmpty else { return 0 }
+        let clamped = min(max(position, 0), 1)
+        let scaled = Double(clamped) * Double(bands.count - 1)
+        let lower = Int(scaled)
+        let upper = min(bands.count - 1, lower + 1)
+        let fraction = Float(scaled - Double(lower))
+        return Double(bands[lower] * (1 - fraction) + bands[upper] * fraction)
+    }
+
+    private func fractionalNoise(_ seed: UInt64, _ index: Int) -> Double {
+        let value = sin(Double((seed & 0xFFFF) + UInt64(index) * 7919) * 12.9898) * 43758.5453
+        return value - floor(value)
+    }
+
+    // MARK: Fluid sound waves
+
+    /// Layered translucent ribbons that undulate like a liquid sound wave.
+    /// Their vertical spread follows the live FFT band levels and overall
+    /// RMS, while the slow horizontal flow comes from the playback clock.
+    private func drawFluid(
+        _ context: inout GraphicsContext,
+        size: CGSize,
+        frame: AudioLevelFrame,
+        palette: ArtworkPalette,
+        time: Double
+    ) {
+        guard size.width > 1, size.height > 1 else { return }
+        let bands = frame.bands
+        let energy = min(1, max(0, Double(frame.level)))
+        let energyScale = 0.65 + 0.35 * energy
+
+        let ribbons = [
+            adjustedColor(palette.start, saturationDelta: 0.18, brightnessDelta: 0.10),
+            adjustedColor(palette.mid, saturationDelta: 0.20, brightnessDelta: 0.16),
+            adjustedColor(palette.end, saturationDelta: 0.22, brightnessDelta: 0.30),
+            adjustedColor(palette.start, saturationDelta: -0.05, brightnessDelta: 0.22),
+            adjustedColor(palette.mid, saturationDelta: 0.15, brightnessDelta: 0.25)
+        ]
+
+        let seedPhase = Double(seed % 997) / 997 * 2 * .pi
+        let centerY = size.height * 0.5
+        let sampleCount = 72
+        let previousBlendMode = context.blendMode
+        context.blendMode = .screen
+
+        // Suspended specks, like the reference artwork.
+        for index in 0..<16 {
+            let h1 = fractionalNoise(seed, index * 3)
+            let h2 = fractionalNoise(seed, index * 3 + 1)
+            let h3 = fractionalNoise(seed, index * 3 + 2)
+            let x = CGFloat((h1 + time * 0.006 * (0.35 + h3)).truncatingRemainder(dividingBy: 1)) * size.width
+            let y = CGFloat(0.12 + h2 * 0.76) * size.height
+            let radius = CGFloat(0.7 + h3 * 1.2)
+            let twinkle = 0.5 + 0.5 * sin(time * (0.4 + h3) + Double(index))
+            context.fill(
+                Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)),
+                with: .color(ribbons[index % ribbons.count].opacity((0.16 + 0.32 * twinkle) * (0.5 + 0.5 * energy)))
+            )
+        }
+
+        let availableAmplitude = Double(size.height) * 0.5 - 10
+
+        for index in 0..<5 {
+            let i = Double(index)
+            let amplitude = availableAmplitude
+                * (0.62 + 0.14 * Double((index * 2) % 3))
+                * energyScale
+            let cycles = 1.0 + i * 0.18
+            let speed = 0.75 + i * 0.23
+            let phase = seedPhase + i * 1.31
+            let yShift = (i - 2) * Double(size.height) * 0.09
+
+            var points: [CGPoint] = []
+            points.reserveCapacity(sampleCount + 1)
+            for sample in 0...sampleCount {
+                let t = Double(sample) / Double(sampleCount)
+                let local = 0.65 + 0.65 * interpolatedBand(bands, at: CGFloat(t))
+                let mainWave = sin(t * cycles * 2 * .pi + time * speed + phase)
+                let secondaryWave = sin(t * cycles * 1.62 * 2 * .pi - time * speed * 0.64 + phase * 1.7)
+                let y = centerY
+                    + CGFloat(yShift)
+                    + CGFloat((mainWave * 0.74 + secondaryWave * 0.26) * amplitude * local)
+                points.append(CGPoint(x: CGFloat(t) * size.width, y: y))
+            }
+
+            // Catmull-Rom spline through the sampled wave for a smooth,
+            // liquid ribbon edge instead of a polyline.
+            var path = Path()
+            path.move(to: points[0])
+            for sample in 0..<(points.count - 1) {
+                let p0 = points[max(0, sample - 1)]
+                let p1 = points[sample]
+                let p2 = points[sample + 1]
+                let p3 = points[min(points.count - 1, sample + 2)]
+                let control1 = CGPoint(
+                    x: p1.x + (p2.x - p0.x) / 6,
+                    y: p1.y + (p2.y - p0.y) / 6
+                )
+                let control2 = CGPoint(
+                    x: p2.x - (p3.x - p1.x) / 6,
+                    y: p2.y - (p3.y - p1.y) / 6
+                )
+                path.addCurve(to: p2, control1: control1, control2: control2)
+            }
+
+            let startColor = ribbons[index % ribbons.count]
+            let endColor = ribbons[(index + 1) % ribbons.count]
+
+            func shading(_ alpha: Double) -> GraphicsContext.Shading {
+                .linearGradient(
+                    Gradient(stops: [
+                        .init(color: startColor.opacity(0), location: 0),
+                        .init(color: startColor.opacity(alpha), location: 0.16),
+                        .init(color: endColor.opacity(alpha), location: 0.5),
+                        .init(color: startColor.opacity(alpha * 0.9), location: 0.84),
+                        .init(color: startColor.opacity(0), location: 1)
+                    ]),
+                    startPoint: CGPoint(x: 0, y: 0),
+                    endPoint: CGPoint(x: size.width, y: 0)
+                )
+            }
+
+            let thickness = CGFloat(Double(size.height) * (0.15 + 0.03 * Double(index % 3)))
+            context.stroke(
+                path,
+                with: shading(0.20),
+                style: StrokeStyle(lineWidth: thickness * 2.6, lineCap: .round, lineJoin: .round)
+            )
+            context.stroke(
+                path,
+                with: shading(0.36),
+                style: StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round)
+            )
+            context.stroke(
+                path,
+                with: shading(0.62),
+                style: StrokeStyle(lineWidth: max(1.2, thickness * 0.3), lineCap: .round, lineJoin: .round)
+            )
+        }
+
+        context.blendMode = previousBlendMode
+    }
+
+    // MARK: Bars
+
+    /// Vertical bars for each log-spaced FFT band.
+    private func drawBars(
+        _ context: inout GraphicsContext,
+        size: CGSize,
+        frame: AudioLevelFrame,
+        palette: ArtworkPalette
+    ) {
+        guard size.width > 1, size.height > 1 else { return }
+        let bands = frame.bands
+        guard !bands.isEmpty else { return }
+
+        let bright = Color(uiColor: palette.start)
+        let deep = Color(uiColor: palette.mid)
+        let count = bands.count
+        let inset: CGFloat = 4
+        let step = (size.width - inset * 2) / CGFloat(count)
+        let barWidth = max(2, step * 0.56)
+        let maxHeight = size.height - 4
+        var bars = Path()
+
+        for index in 0..<count {
+            let height = max(2, CGFloat(bands[index]) * maxHeight)
+            let rect = CGRect(
+                x: inset + CGFloat(index) * step + (step - barWidth) / 2,
+                y: size.height - 2 - height,
+                width: barWidth,
+                height: height
+            )
+            bars.addRoundedRect(in: rect, cornerSize: CGSize(width: barWidth / 2, height: barWidth / 2))
+        }
+        context.fill(
+            bars,
+            with: .linearGradient(
+                Gradient(colors: [bright, deep, bright.opacity(0.35)]),
+                startPoint: CGPoint(x: 0, y: 0),
+                endPoint: CGPoint(x: 0, y: size.height)
+            )
+        )
+    }
+
+    // MARK: Orbit
+
+    private func drawOrbit(
+        _ context: inout GraphicsContext,
+        size: CGSize,
+        frame: AudioLevelFrame,
+        palette: ArtworkPalette
+    ) {
+        guard size.width > 1, size.height > 1, !frame.bands.isEmpty else { return }
+        if isSquareArtwork {
+            drawSquareOrbit(&context, size: size, frame: frame, palette: palette)
+        } else {
+            drawRingOrbit(&context, size: size, frame: frame, palette: palette)
+        }
+    }
+
+    /// The original understated ring: simple radial spectrum bars in the
+    /// song's palette color.
+    private func drawRingOrbit(
+        _ context: inout GraphicsContext,
+        size: CGSize,
+        frame: AudioLevelFrame,
+        palette: ArtworkPalette
+    ) {
+        let bands = frame.bands
+        let bright = Color(uiColor: palette.start)
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let innerRadius = max(1, artworkDiameter / 2 + 5)
+        let count = 76
+
+        let guide = CGRect(
+            x: center.x - innerRadius,
+            y: center.y - innerRadius,
+            width: innerRadius * 2,
+            height: innerRadius * 2
+        )
+        context.stroke(Path(ellipseIn: guide), with: .color(bright.opacity(0.14)), lineWidth: 0.7)
+
+        for index in 0..<count {
+            let angle = Double(index) / Double(count) * 2 * .pi
+            let position = (1 - cos(angle)) * 0.5
+            let bandIndex = min(bands.count - 1, Int(position * Double(bands.count - 1)))
+            let level = Double(bands[bandIndex])
+            let length = 2.5 + CGFloat(level) * 18
+            let start = CGPoint(
+                x: center.x + CGFloat(cos(angle)) * innerRadius,
+                y: center.y + CGFloat(sin(angle)) * innerRadius
+            )
+            let end = CGPoint(
+                x: center.x + CGFloat(cos(angle)) * (innerRadius + length),
+                y: center.y + CGFloat(sin(angle)) * (innerRadius + length)
+            )
+            var bar = Path()
+            bar.move(to: start)
+            bar.addLine(to: end)
+            context.stroke(
+                bar,
+                with: .color(bright.opacity(0.22 + level * 0.7)),
+                style: StrokeStyle(lineWidth: 2, lineCap: .round)
+            )
+        }
+    }
+
+    /// The same simple radial-bar idea for square covers: bars follow the
+    /// rounded square's edges instead of a circle so they never cross it.
+    private func drawSquareOrbit(
+        _ context: inout GraphicsContext,
+        size: CGSize,
+        frame: AudioLevelFrame,
+        palette: ArtworkPalette
+    ) {
+        let bands = frame.bands
+        let bright = Color(uiColor: palette.start)
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let half = max(1, artworkDiameter / 2)
+        let inset: CGFloat = 6
+        let frameRect = CGRect(
+            x: center.x - half - inset,
+            y: center.y - half - inset,
+            width: (half + inset) * 2,
+            height: (half + inset) * 2
+        )
+        let cornerRadius = 16 + inset
+        context.stroke(
+            Path(roundedRect: frameRect, cornerRadius: cornerRadius, style: .continuous),
+            with: .color(bright.opacity(0.14)),
+            lineWidth: 0.7
+        )
+
+        let perSide = 11
+        let horizontalStart = frameRect.minX + 22
+        let horizontalEnd = frameRect.maxX - 22
+        let verticalStart = frameRect.minY + 22
+        let verticalEnd = frameRect.maxY - 22
+
+        for index in 0..<perSide {
+            let t = (CGFloat(index) + 0.5) / CGFloat(perSide)
+            let level = interpolatedBand(bands, at: t)
+            let length = 2 + CGFloat(level) * 15
+            let color = bright.opacity(0.22 + level * 0.7)
+
+            let x = horizontalStart + t * (horizontalEnd - horizontalStart)
+            strokeOrbitBar(&context, from: CGPoint(x: x, y: frameRect.minY - 2),
+                           to: CGPoint(x: x, y: frameRect.minY - 2 - length), color: color)
+
+            let mirroredX = horizontalEnd - t * (horizontalEnd - horizontalStart)
+            strokeOrbitBar(&context, from: CGPoint(x: mirroredX, y: frameRect.maxY + 2),
+                           to: CGPoint(x: mirroredX, y: frameRect.maxY + 2 + length), color: color)
+
+            let y = verticalStart + t * (verticalEnd - verticalStart)
+            strokeOrbitBar(&context, from: CGPoint(x: frameRect.minX - 2, y: y),
+                           to: CGPoint(x: frameRect.minX - 2 - length, y: y), color: color)
+            strokeOrbitBar(&context, from: CGPoint(x: frameRect.maxX + 2, y: y),
+                           to: CGPoint(x: frameRect.maxX + 2 + length, y: y), color: color)
+        }
+    }
+
+    private func strokeOrbitBar(
+        _ context: inout GraphicsContext,
+        from start: CGPoint,
+        to end: CGPoint,
+        color: Color
+    ) {
+        var bar = Path()
+        bar.move(to: start)
+        bar.addLine(to: end)
+        context.stroke(bar, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round))
     }
 }
 

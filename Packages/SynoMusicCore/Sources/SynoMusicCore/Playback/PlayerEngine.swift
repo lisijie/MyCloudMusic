@@ -34,6 +34,8 @@ public final class PlayerEngine {
     public private(set) var isBuffering = false
     public private(set) var showsBufferingIndicator = false
     public private(set) var currentSourceURL: URL?
+    /// Real-time levels captured from the decoded audio of the current item.
+    public let audioLevels = AudioLevelMonitor()
 
     public var isScrubbing = false
     public var volume: Double = 1.0 {
@@ -308,6 +310,7 @@ public final class PlayerEngine {
         setBuffering(true)
         currentSourceURL = nil
         hasRecordedCurrentTrack = false
+        audioLevels.reset()
         onTrackChanged?(song)
         publishSnapshot()
         recordPlaybackIfNeeded()
@@ -317,8 +320,11 @@ public final class PlayerEngine {
             do {
                 let source = try await self.resolveWithRetry(song)
                 try Task.checkCancellation()
+                let asset = Self.makeAsset(for: source)
+                let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first
+                try Task.checkCancellation()
                 self.onSourceResolved?(song, source)
-                self.install(source: source, song: song)
+                self.install(source: source, song: song, asset: asset, audioTrack: audioTrack)
                 if autoPlay {
                     self.resume()
                 } else {
@@ -372,16 +378,27 @@ public final class PlayerEngine {
         return false
     }
 
-    private func install(source: StreamSource, song: Song) {
-        activeSource = source
+    private static func makeAsset(for source: StreamSource) -> AVURLAsset {
         let asset: AVURLAsset
         if source.headers.isEmpty {
             asset = AVURLAsset(url: source.url)
         } else {
             asset = AVURLAsset(url: source.url, options: ["AVURLAssetHTTPHeaderFieldsKey": source.headers])
         }
+        return asset
+    }
+
+    private func install(source: StreamSource, song: Song, asset: AVURLAsset, audioTrack: AVAssetTrack?) {
+        activeSource = source
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = .spectral
+        if let audioTrack, let tap = AudioLevelTap.make(monitor: audioLevels) {
+            let inputParameters = AVMutableAudioMixInputParameters(track: audioTrack)
+            inputParameters.audioTapProcessor = tap
+            let audioMix = AVMutableAudioMix()
+            audioMix.inputParameters = [inputParameters]
+            item.audioMix = audioMix
+        }
         player.replaceCurrentItem(with: item)
         currentSourceURL = source.url
         observe(item: item)
@@ -404,8 +421,11 @@ public final class PlayerEngine {
             do {
                 let replacement = try await recover(song, source)
                 try Task.checkCancellation()
+                let asset = Self.makeAsset(for: replacement)
+                let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first
+                try Task.checkCancellation()
                 self.onSourceResolved?(song, replacement)
-                self.install(source: replacement, song: song)
+                self.install(source: replacement, song: song, asset: asset, audioTrack: audioTrack)
                 if autoPlay { self.resume() } else { self.status = .paused }
             } catch is CancellationError {
                 return
