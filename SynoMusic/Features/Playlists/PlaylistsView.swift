@@ -26,10 +26,10 @@ struct PlaylistsView: View {
                 playlistSection
 
                 Text(model.connection.isDemo
-                    ? "演示歌单仅保存在本机。"
+                    ? "Demo playlists are saved only on this device."
                     : model.playlistsAreLocalOnly
-                        ? "当前账号没有歌单写入权限，自建歌单仅保存在本机。权限变更后可下拉刷新重试。"
-                        : "自建歌单会在账号有权限时同步到群晖；同步失败可下拉刷新重试。")
+                        ? "The current account doesn't have permission to write playlists, so playlists you create are saved on this device only. Pull down to refresh and try again after permissions change."
+                        : "Your playlists sync to Synology when your account has permission; if syncing fails, pull to refresh and try again.")
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
                     .padding(.top, 2)
@@ -42,43 +42,48 @@ struct PlaylistsView: View {
         .background(AppTheme.background(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await model.refresh() }
-        .alert("新建歌单", isPresented: $isCreating) {
-            TextField("给歌单取个名字", text: $newPlaylistName)
-            Button("取消", role: .cancel) {}
-            Button("创建") {
+        .alert("New Playlist", isPresented: $isCreating) {
+            TextField("Name your playlist", text: $newPlaylistName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") {
                 let name = newPlaylistName
                 newPlaylistName = ""
                 Task { await model.createPlaylist(named: name) }
             }
         } message: {
-            Text("把不同心情的歌收在一起。")
+            Text("Gather songs of different moods in one place.")
         }
         .confirmationDialog(
-            pendingDeletion.map { "删除「\($0.displayName)」？" } ?? "删除歌单？",
+            deletionTitle,
             isPresented: $isConfirmingDelete,
             titleVisibility: .visible
         ) {
-            Button("删除歌单", role: .destructive) {
+            Button("Delete playlist", role: .destructive) {
                 guard let playlist = pendingDeletion else { return }
                 pendingDeletion = nil
                 Task { await model.deletePlaylist(playlist) }
             }
-            Button("取消", role: .cancel) {
+            Button("Cancel", role: .cancel) {
                 pendingDeletion = nil
             }
         } message: {
             Text(model.connection.isDemo
-                ? "只会删除演示歌单，歌曲不会受影响。"
-                : "有写入权限时，删除会同步到群晖；无权限时仅删除本机副本。歌曲文件不会受影响。")
+                ? "Only the demo playlist will be deleted; songs will not be affected."
+                : "When you have write permission, deletions sync to Synology; without permission, only the on-device copy is deleted. Song files are not affected.")
         }
+    }
+
+    private var deletionTitle: String {
+        guard let pendingDeletion else { return String(localized: "Delete playlist?") }
+        return String(localized: "Delete “\(pendingDeletion.displayName)”?")
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("歌单")
+            Text("Playlists")
                 .font(.system(size: 32, weight: .heavy, design: .rounded))
                 .foregroundStyle(AppTheme.primaryText(scheme))
-            Text("收藏你的每一种心情")
+            Text("Collect every mood you're in")
                 .font(.system(size: 13))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
         }
@@ -92,9 +97,9 @@ struct PlaylistsView: View {
                 AllAlbumsView()
             } label: {
                 PlaylistShortcutCard(
-                    title: "所有专辑",
+                    title: "All Albums",
                     count: model.albums.count,
-                    countUnit: "张",
+                    countKind: .albums,
                     icon: "rectangle.stack.fill",
                     colors: [Color(hex: 0xF45D67), Color(hex: 0xEF7A6F)]
                 )
@@ -103,17 +108,17 @@ struct PlaylistsView: View {
 
             NavigationLink {
                 SmartSongCollectionView(
-                    title: "最近播放",
-                    subtitle: "最近听过的歌曲",
+                    title: String(localized: "Recently Played"),
+                    subtitle: String(localized: "Recently Listened Songs"),
                     icon: "clock.fill",
                     colors: [Color(hex: 0x34445F), Color(hex: 0x6888AE)],
                     songs: model.recentSongs,
-                    emptyTitle: "还没有播放记录",
-                    emptyMessage: "播放一首歌曲后，最近听过的音乐会自动出现在这里。"
+                    emptyTitle: "No play history yet",
+                    emptyMessage: "After you play a song, recently played music will appear here automatically."
                 )
             } label: {
                 PlaylistShortcutCard(
-                    title: "最近播放",
+                    title: "Recently Played",
                     count: model.recentSongs.count,
                     icon: "clock.fill",
                     colors: [Color(hex: 0x34445F), Color(hex: 0x6888AE)]
@@ -124,7 +129,7 @@ struct PlaylistsView: View {
                 AllSongsView()
             } label: {
                 PlaylistShortcutCard(
-                    title: "NAS 曲库",
+                    title: "NAS library",
                     count: model.songs.count,
                     icon: "externaldrive.fill",
                     colors: [Color(hex: 0x2E67D1), Color(hex: 0x5CA3E8)]
@@ -133,17 +138,17 @@ struct PlaylistsView: View {
 
             NavigationLink {
                 SmartSongCollectionView(
-                    title: "本地缓存",
-                    subtitle: "保存在设备上的歌曲",
+                    title: String(localized: "Local Cache"),
+                    subtitle: String(localized: "Songs saved on this device"),
                     icon: "internaldrive.fill",
                     colors: [Color(hex: 0x506E5B), Color(hex: 0x94B59A)],
                     songs: model.localSongs,
-                    emptyTitle: "还没有本地缓存",
-                    emptyMessage: "喜欢的歌曲会优先缓存。已缓存的歌曲会在这里显示。"
+                    emptyTitle: "No local cache yet",
+                    emptyMessage: "Favorite songs are cached first. Cached songs will appear here."
                 )
             } label: {
                 PlaylistShortcutCard(
-                    title: "本地缓存",
+                    title: "Local Cache",
                     count: model.localSongs.count,
                     icon: "internaldrive.fill",
                     colors: [Color(hex: 0x506E5B), Color(hex: 0x94B59A)]
@@ -156,17 +161,17 @@ struct PlaylistsView: View {
     private var playlistSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("我的歌单")
+                Text("My Playlists")
                     .font(.system(size: 21, weight: .bold, design: .rounded))
                     .foregroundStyle(AppTheme.primaryText(scheme))
                 Spacer()
                 Button(action: presentCreator) {
-                    Label("新建", systemImage: "plus")
+                    Label("New", systemImage: "plus")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.accent)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("新建歌单")
+                .accessibilityLabel("New Playlist")
                 .accessibilityIdentifier("createPlaylist")
             }
 
@@ -181,10 +186,10 @@ struct PlaylistsView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("创建你的第一张歌单")
+                            Text("Create your first playlist")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
-                            Text("把不同心情的歌收在一起")
+                            Text("Gather songs of different moods in one place")
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.secondaryText(scheme))
                         }
@@ -210,7 +215,7 @@ struct PlaylistsView: View {
                                     pendingDeletion = playlist
                                     isConfirmingDelete = true
                                 } label: {
-                                    Label("删除歌单", systemImage: "trash")
+                                    Label("Delete playlist", systemImage: "trash")
                                 }
                             }
                         }
@@ -228,9 +233,14 @@ struct PlaylistsView: View {
 }
 
 private struct PlaylistShortcutCard: View {
-    let title: String
+    enum CountKind {
+        case songs
+        case albums
+    }
+
+    let title: LocalizedStringKey
     let count: Int
-    var countUnit: String = "首"
+    var countKind: CountKind = .songs
     let icon: String
     let colors: [Color]
 
@@ -263,9 +273,16 @@ private struct PlaylistShortcutCard: View {
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text("\(count) \(countUnit)")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.68))
+                Group {
+                    switch countKind {
+                    case .songs:
+                        Text("\(count) songs")
+                    case .albums:
+                        Text("\(count) albums")
+                    }
+                }
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white.opacity(0.68))
             }
             .padding(16)
         }
@@ -290,8 +307,8 @@ private struct MyPlaylistRow: View {
                     .lineLimit(1)
 
                 HStack(spacing: 5) {
-                    Text("\(playlist.songCount) 首")
-                    Text("·")
+                    Text("\(playlist.songCount) songs")
+                    Text(verbatim: "·")
                     Text(sourceLabel)
                         .foregroundStyle(playlist.isLocal ? AppTheme.accent : AppTheme.tertiaryText(scheme))
                 }
@@ -308,9 +325,9 @@ private struct MyPlaylistRow: View {
         .cardStyle(scheme, radius: 18)
     }
 
-    private var sourceLabel: String {
-        if playlist.isLocal { return "本地" }
-        if playlist.kind == .smart { return "智能歌单" }
-        return "群晖歌单"
+    private var sourceLabel: LocalizedStringKey {
+        if playlist.isLocal { return "Local" }
+        if playlist.kind == .smart { return "Smart Playlist" }
+        return "Synology Playlists"
     }
 }

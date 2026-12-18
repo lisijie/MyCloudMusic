@@ -32,13 +32,13 @@ public actor SynologyClient {
         disconnectInternal()
 
         guard !configuration.account.isEmpty else {
-            throw SynologyError.invalidConfiguration("请填写 DSM 账号")
+            throw SynologyError.invalidConfiguration(String(localized: "Enter your DSM account.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         guard !password.isEmpty else {
-            throw SynologyError.invalidConfiguration("请填写 DSM 密码")
+            throw SynologyError.invalidConfiguration(String(localized: "Enter your DSM password.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         guard configuration.usesQuickConnect || !configuration.host.isEmpty else {
-            throw SynologyError.invalidConfiguration("请填写 NAS 地址")
+            throw SynologyError.invalidConfiguration(String(localized: "Enter the NAS address.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         var resolvedConfiguration = configuration
@@ -49,7 +49,7 @@ public actor SynologyClient {
                 allowSelfSignedCertificates: configuration.allowSelfSignedCertificates
             )
             guard let host = resolvedURL.host else {
-                throw SynologyError.transport("QuickConnect 返回了无效的 NAS 地址")
+                throw SynologyError.transport(String(localized: "QuickConnect returned an invalid NAS address", bundle: .module, locale: AppLocalization.locale(for: .module)))
             }
             resolvedConfiguration.host = host
             resolvedConfiguration.port = resolvedURL.port
@@ -59,7 +59,7 @@ public actor SynologyClient {
         }
 
         guard let baseURL = resolvedConfiguration.baseURL else {
-            throw SynologyError.invalidConfiguration("请填写 NAS 地址")
+            throw SynologyError.invalidConfiguration(String(localized: "Enter the NAS address.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         self.configuration = resolvedConfiguration
@@ -114,13 +114,13 @@ public actor SynologyClient {
                 authenticated: false
             )
             guard var auth = try SynologyParser.parseAuth(data, account: resolvedConfiguration.account) else {
-                throw SynologyError.malformedResponse("登录成功但没有返回 session id")
+                throw SynologyError.malformedResponse(String(localized: "Signed in, but no session id was returned.", bundle: .module, locale: AppLocalization.locale(for: .module)))
             }
             if auth.sid.isEmpty, let sid = sessionCookieSID(baseURL: baseURL) {
                 auth.sid = sid
             }
             guard !auth.sid.isEmpty else {
-                throw SynologyError.malformedResponse("登录成功但没有返回 session id")
+                throw SynologyError.malformedResponse(String(localized: "Signed in, but no session id was returned.", bundle: .module, locale: AppLocalization.locale(for: .module)))
             }
             authSession = auth
 
@@ -224,7 +224,7 @@ public actor SynologyClient {
             throw playlistWriteError(error)
         }
         guard let id = data.firstNonEmptyString("id") else {
-            throw SynologyError.malformedResponse("歌单创建成功但没有返回歌单 ID")
+            throw SynologyError.malformedResponse(String(localized: "Playlist created, but no playlist ID was returned", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         do {
             if !songIDs.isEmpty {
@@ -365,7 +365,7 @@ public actor SynologyClient {
         version: Int
     ) throws -> StreamSource {
         guard let baseURL = configuration.baseURL else {
-            throw SynologyError.invalidConfiguration("NAS 地址无效")
+            throw SynologyError.invalidConfiguration(String(localized: "Invalid NAS address", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         let transcode = song.requiresServerTranscoding
         let extensionName = transcode
@@ -436,7 +436,7 @@ public actor SynologyClient {
             throw SynologyError.sessionExpired
         }
         guard let baseURL = configuration.baseURL else {
-            throw SynologyError.invalidConfiguration("NAS 地址无效")
+            throw SynologyError.invalidConfiguration(String(localized: "Invalid NAS address", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         var query: [String: String] = [
             "api": AudioStationAPI.cover,
@@ -478,7 +478,7 @@ public actor SynologyClient {
         let configuration = configuration ?? self.configuration
         let session = urlSession ?? self.session
         guard let configuration, let baseURL = configuration.baseURL, let session else {
-            throw SynologyError.invalidConfiguration("尚未连接 NAS")
+            throw SynologyError.invalidConfiguration(String(localized: "Not connected to NAS", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         var parameters = parameters
@@ -524,7 +524,7 @@ public actor SynologyClient {
 
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             if http.statusCode == 401 || http.statusCode == 403 {
-                throw SynologyError.authentication(code: http.statusCode, message: "NAS 拒绝了请求（HTTP \(http.statusCode)）")
+                throw SynologyError.authentication(code: http.statusCode, message: String(localized: "The NAS rejected the request (HTTP \(http.statusCode))", bundle: .module, locale: AppLocalization.locale(for: .module)))
             }
             throw SynologyError.http(status: http.statusCode)
         }

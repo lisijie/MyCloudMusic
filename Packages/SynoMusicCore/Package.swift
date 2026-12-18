@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "SynoMusicCore",
+    defaultLocalization: "en",
     platforms: [
         .iOS(.v17),
         .macOS(.v14)
@@ -14,6 +15,9 @@ let package = Package(
         .target(
             name: "SynoMusicCore",
             path: "Sources/SynoMusicCore",
+            resources: [
+                .process("Resources")
+            ],
             linkerSettings: [
                 .linkedLibrary("sqlite3")
             ]

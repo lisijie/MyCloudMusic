@@ -368,11 +368,13 @@ final class MusicDatabaseTests: XCTestCase {
 
     func testUnknownArtistFallback() {
         let unknown = Song(id: "x", title: "Untagged", artist: "", album: "A", albumArtist: "")
-        XCTAssertEqual(unknown.unknownSafeArtist, "未知歌手")
-        XCTAssertTrue(unknown.matchesArtist(named: "未知歌手"))
+        XCTAssertEqual(unknown.unknownSafeArtist, Song.unknownArtistName)
+        XCTAssertTrue(unknown.matchesArtist(named: Song.unknownArtistName))
+        XCTAssertEqual(unknown.artistKey, Song.unknownArtistKey)
 
         let library = MusicLibrary(songs: [unknown], playlists: [])
-        XCTAssertEqual(library.artists.first?.name, "未知歌手")
+        XCTAssertEqual(library.artists.first?.name, Song.unknownArtistName)
+        XCTAssertEqual(library.artists.first?.id, Song.unknownArtistKey)
     }
 
     func testMigratesLegacyJSONDataOnce() async throws {

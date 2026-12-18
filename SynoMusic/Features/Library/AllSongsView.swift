@@ -3,13 +3,23 @@ import SynoMusicCore
 
 struct AllSongsView: View {
     enum SortOption: String, CaseIterable, Identifiable, Sendable {
-        case `default` = "默认顺序"
-        case title = "按标题"
-        case artist = "按歌手"
-        case album = "按专辑"
-        case duration = "按时长"
+        case `default`
+        case title
+        case artist
+        case album
+        case duration
 
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .default: return String(localized: "Default order")
+            case .title: return String(localized: "By title")
+            case .artist: return String(localized: "By artist")
+            case .album: return String(localized: "By album")
+            case .duration: return String(localized: "By duration")
+            }
+        }
     }
 
     @Environment(AppModel.self) private var model
@@ -24,7 +34,7 @@ struct AllSongsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(model.songs.count) 首歌曲")
+                        Text("\(model.songs.count) songs")
                             .font(.system(size: 21, weight: .bold))
                             .foregroundStyle(AppTheme.primaryText(scheme))
                         Text(TimeFormatting.totalDuration(model.songs.totalDuration))
@@ -38,9 +48,9 @@ struct AllSongsView: View {
                                 sortOption = option
                             } label: {
                                 if sortOption == option {
-                                    Label(option.rawValue, systemImage: "checkmark")
+                                    Label(option.title, systemImage: "checkmark")
                                 } else {
-                                    Text(option.rawValue)
+                                    Text(option.title)
                                 }
                             }
                         }
@@ -48,7 +58,7 @@ struct AllSongsView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "arrow.up.arrow.down")
                                 .font(.system(size: 11, weight: .semibold))
-                            Text(sortOption.rawValue)
+                            Text(sortOption.title)
                                 .font(.system(size: 11, weight: .medium))
                         }
                         .foregroundStyle(AppTheme.secondaryText(scheme))
@@ -60,14 +70,14 @@ struct AllSongsView: View {
                 }
                 .padding(.top, 6)
 
-                InlineSearchField(text: $query, placeholder: "搜索歌曲、歌手或专辑")
+                InlineSearchField(text: $query, placeholder: "Search songs, artists, or albums")
 
                 HStack(spacing: 10) {
                     PlayAllButton { model.playAll(songs) }
                     ShuffleButton { model.playAll(songs, shuffled: true) }
                     Spacer()
                     if !query.isEmpty {
-                        Text("\(songs.count) 个结果")
+                        Text("\(songs.count) results")
                             .font(.system(size: 11))
                             .foregroundStyle(AppTheme.tertiaryText(scheme))
                     }
@@ -82,8 +92,8 @@ struct AllSongsView: View {
                 if songs.isEmpty && !isFiltering {
                     EmptyStateView(
                         icon: "magnifyingglass",
-                        title: query.isEmpty ? "还没有歌曲" : "没有找到相关歌曲",
-                        message: query.isEmpty ? "连接 NAS 并同步后，这里会显示全部歌曲。" : "换个关键词试试。"
+                        title: query.isEmpty ? "No songs yet" : "No related songs found",
+                        message: query.isEmpty ? "After you connect to NAS and sync, all your songs will appear here." : "Try a different keyword."
                     )
                     .padding(.top, 24)
                 } else {
@@ -98,7 +108,7 @@ struct AllSongsView: View {
         }
         .scrollIndicators(.hidden)
         .background(AppTheme.background(scheme).ignoresSafeArea())
-        .navigationTitle("全部歌曲")
+        .navigationTitle("All songs")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: SongQueryID(
             query: query,

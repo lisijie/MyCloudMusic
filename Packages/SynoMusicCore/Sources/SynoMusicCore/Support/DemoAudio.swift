@@ -178,11 +178,11 @@ public actor DemoMusicService: MusicService {
             let url = try DemoAudioFactory.audioURL(for: song)
             return StreamSource(url: url)
         } catch {
-            throw SynologyError.transport("演示音频生成失败：\(error.localizedDescription)")
+            throw SynologyError.transport(String(localized: "Failed to generate demo audio: \(error.localizedDescription)", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
     }
 
     public func serverDescription() async -> String? {
-        "本地演示 · 无需 NAS"
+        String(localized: "Local Demo · No NAS Required", bundle: .module, locale: AppLocalization.locale(for: .module))
     }
 }

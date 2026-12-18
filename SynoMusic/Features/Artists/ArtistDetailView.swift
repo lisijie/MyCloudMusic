@@ -23,7 +23,7 @@ struct ArtistDetailView: View {
         }
         .scrollIndicators(.hidden)
         .background(DetailBackdrop(seed: StableHash.seed(artist.name)))
-        .navigationTitle("")
+        .navigationTitle(Text(verbatim: ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
     }
@@ -37,9 +37,13 @@ struct ArtistDetailView: View {
                     .font(.system(size: 26, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
                     .multilineTextAlignment(.center)
-                Text("\(artist.songCount) 首歌曲 · \(artist.albumCount) 张专辑")
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
+                HStack(spacing: 4) {
+                    Text("\(artist.songCount) songs")
+                    Text(verbatim: "·")
+                    Text("\(artist.albumCount) albums")
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(AppTheme.secondaryText(scheme))
             }
         }
         .frame(maxWidth: .infinity)
@@ -53,7 +57,7 @@ struct ArtistDetailView: View {
             Spacer()
             NavigationLink(value: Route.artistSongs(artist)) {
                 HStack(spacing: 4) {
-                    Text("全部歌曲")
+                    Text("All songs")
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                 }
                 .font(.system(size: 12, weight: .medium))
@@ -69,7 +73,7 @@ struct ArtistDetailView: View {
 
     private var topSongs: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "热门歌曲")
+            SectionHeader(title: "Popular Songs")
             SongList(
                 songs: Array(songs.prefix(10)),
                 context: songs,
@@ -80,7 +84,7 @@ struct ArtistDetailView: View {
 
     private var albumSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "专辑")
+            SectionHeader(title: "Albums")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(albums) { album in
@@ -117,7 +121,7 @@ struct ArtistSongsView: View {
                         Text(artist.name)
                             .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(AppTheme.primaryText(scheme))
-                        Text("\(model.artistSongs(artist).count) 首歌曲")
+                        Text("\(model.artistSongs(artist).count) songs")
                             .font(.system(size: 11))
                             .foregroundStyle(AppTheme.secondaryText(scheme))
                     }
@@ -125,7 +129,7 @@ struct ArtistSongsView: View {
                 }
                 .padding(.top, 6)
 
-                InlineSearchField(text: $query, placeholder: "在 \(artist.name) 的歌曲中搜索")
+                InlineSearchField(text: $query, placeholder: "Search songs by \(artist.name)")
 
                 HStack(spacing: 10) {
                     PlayAllButton { model.playAll(songs) }

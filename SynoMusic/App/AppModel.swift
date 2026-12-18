@@ -21,11 +21,11 @@ final class AppModel {
 
         var title: String {
             switch self {
-            case .home: return "首页"
-            case .playlists: return "歌单"
-            case .favorites: return "喜欢"
-            case .artists: return "歌手"
-            case .profile: return "我的"
+            case .home: return String(localized: "Home")
+            case .playlists: return String(localized: "Playlists")
+            case .favorites: return String(localized: "Favorites")
+            case .artists: return String(localized: "Artists")
+            case .profile: return String(localized: "My")
             }
         }
 
@@ -354,12 +354,12 @@ final class AppModel {
         }
         guard let config = preferences.config else {
             showLogin = true
-            throw SynologyError.invalidConfiguration("请先配置 NAS 登录信息")
+            throw SynologyError.invalidConfiguration(String(localized: "Configure your NAS sign-in details first."))
         }
         guard preferences.rememberPassword,
               let password = try credentials.loadPassword(account: config.account, host: config.host) else {
             showLogin = true
-            throw SynologyError.invalidConfiguration("未保存 NAS 密码，请登录后播放")
+            throw SynologyError.invalidConfiguration(String(localized: "NAS password not saved. Sign in to play."))
         }
         try await connect(config: config, password: password, otpCode: nil,
                           rememberPassword: true, background: true)
@@ -411,7 +411,7 @@ final class AppModel {
         let generation = syncGeneration
         connection = .connecting
         syncError = nil
-        syncProgress = "正在登录…"
+        syncProgress = String(localized: "Signing in…")
 
         let client = SynologyClient()
         do {
@@ -468,7 +468,7 @@ final class AppModel {
             guard !Task.isCancelled, generation == syncGeneration else { throw CancellationError() }
             showOnboarding = false
             showLogin = false
-            if !background { showToast("已连接到 \(config.host)", icon: "wifi") }
+            if !background { showToast(String(localized: "Connected to \(config.host)"), icon: "wifi") }
         } catch {
             guard !Task.isCancelled, generation == syncGeneration else { throw error }
             await router.set(wasDemo ? DemoMusicService() : nil, namespace: wasDemo ? "demo" : nil)
@@ -568,7 +568,7 @@ final class AppModel {
         playlistLoadingIDs = []
         artworkImages.removeAllObjects()
         artworkRevision += 1
-        serverDescription = "本地演示 · 原创合成音频"
+        serverDescription = String(localized: "Local Demo · Original Synthesized Audio")
         isSyncing = false
         syncProgress = ""
         syncError = nil
@@ -638,9 +638,9 @@ final class AppModel {
                     songs.append(song)
                 }
                 if total > 0 {
-                    syncProgress = "正在同步歌曲 \(min(songs.count, total))/\(total)"
+                    syncProgress = String(localized: "Syncing songs \(min(songs.count, total))/\(total)")
                 } else {
-                    syncProgress = "已同步 \(songs.count) 首歌曲"
+                    syncProgress = String(localized: "Synced \(songs.count) songs")
                 }
                 if page.songs.isEmpty {
                     finishedPaging = songs.count >= total
@@ -663,7 +663,7 @@ final class AppModel {
                 playlistsLoaded = true
             } catch {
                 guard generation == syncGeneration else { return }
-                syncError = "歌曲已同步，但歌单加载失败：\(error.localizedDescription)"
+                syncError = String(localized: "Songs synced, but failed to load playlist: \(error.localizedDescription)")
             }
             if !playlistsLoaded,
                let cached = (try? await database.loadLibrary()) ?? nil {
@@ -686,7 +686,7 @@ final class AppModel {
                 guard generation == syncGeneration else { return }
             } catch {
                 guard generation == syncGeneration else { return }
-                syncError = "本地数据库写入失败：\(error.localizedDescription)"
+                syncError = String(localized: "Failed to write to the local database: \(error.localizedDescription)")
                 return
             }
             library = refreshedLibrary
@@ -707,7 +707,7 @@ final class AppModel {
             if let synologyError = error as? SynologyError,
                case .sessionExpired = synologyError {
                 connection = .failed(message: error.localizedDescription)
-                showToast("登录已过期，请重新连接 NAS", icon: "exclamationmark.triangle.fill")
+                showToast(String(localized: "Session expired. Please reconnect to the NAS."), icon: "exclamationmark.triangle.fill")
             }
         }
     }
@@ -860,7 +860,7 @@ final class AppModel {
 
     func playAll(_ songs: [Song], shuffled: Bool = false) {
         guard !songs.isEmpty else {
-            showToast("这里还没有歌曲", icon: "music.note")
+            showToast(String(localized: "No songs here yet"), icon: "music.note")
             return
         }
         if shuffled {
@@ -879,7 +879,7 @@ final class AppModel {
             let tracks = await playlistSongs(for: playlist)
             let songs = tracks.filter { !needsPlaylistRelink($0, playlistID: playlist.isLocal ? playlist.id : nil) }
             guard !songs.isEmpty else {
-                showToast(tracks.isEmpty ? "歌单里还没有歌曲" : "歌单歌曲需要重新关联", icon: "music.note")
+                showToast(tracks.isEmpty ? String(localized: "This playlist has no songs yet") : String(localized: "Playlist songs need to be re-linked"), icon: "music.note")
                 return
             }
             if shuffled {
@@ -918,7 +918,7 @@ final class AppModel {
                 playlistSongsCache[playlist.id] = songs
                 return songs
             } catch {
-                showToast("歌单加载失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+                showToast(String(localized: "Failed to load playlist: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
                 return []
             }
         }
@@ -947,10 +947,10 @@ final class AppModel {
             let cached = (try? await database.playlistSongs(playlistID: playlist.id)) ?? []
             if !cached.isEmpty {
                 playlistSongsCache[playlist.id] = cached
-                showToast("网络不可用，已加载本地缓存的歌单", icon: "wifi.slash")
+                showToast(String(localized: "Network unavailable. Loaded locally cached playlists."), icon: "wifi.slash")
                 return cached
             }
-            showToast("歌单加载失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            showToast(String(localized: "Failed to load playlist: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
             return []
         }
     }
@@ -976,13 +976,13 @@ final class AppModel {
         do {
             liked = try await database.toggleFavorite(song, scope: activeScope)
         } catch {
-            showToast("收藏失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            showToast(String(localized: "Failed to save: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
             return
         }
         await loadLocalState()
         Haptics.success()
         showToast(
-            liked ? "已添加到「我喜欢」" : "已取消喜欢",
+            liked ? String(localized: "Added to Favorites") : String(localized: "Removed from Favorites"),
             icon: liked ? "heart.fill" : "heart.slash"
         )
     }
@@ -991,13 +991,13 @@ final class AppModel {
     func createPlaylist(named rawName: String, songs: [Song] = []) async -> Playlist? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            showToast("请输入歌单名称", icon: "music.note.list")
+            showToast(String(localized: "Enter a playlist name."), icon: "music.note.list")
             return nil
         }
         guard !localPlaylists.contains(where: {
             $0.displayName.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
         }) else {
-            showToast("已经有同名歌单了", icon: "exclamationmark.circle")
+            showToast(String(localized: "A playlist with that name already exists"), icon: "exclamationmark.circle")
             return nil
         }
 
@@ -1010,23 +1010,23 @@ final class AppModel {
             guard generation == syncGeneration else { return playlist }
             localPlaylists.insert(playlist, at: 0)
             Haptics.success()
-            showToast("已创建歌单「\(playlist.displayName)」", icon: "music.note.list")
+            showToast(String(localized: "Created playlist “\(playlist.displayName)”"), icon: "music.note.list")
             await synchronizeLocalPlaylists(notifyFailure: true)
             return playlist
         } catch {
-            showToast("创建歌单失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            showToast(String(localized: "Failed to create playlist: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
             return nil
         }
     }
 
     func renamePlaylist(_ playlist: Playlist, to rawName: String) async {
         guard playlist.isLocal else {
-            showToast("Audio Station 歌单请在群晖中修改", icon: "lock.fill")
+            showToast(String(localized: "Edit Audio Station playlists in Synology"), icon: "lock.fill")
             return
         }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            showToast("歌单名称不能为空", icon: "music.note.list")
+            showToast(String(localized: "Playlist name cannot be empty"), icon: "music.note.list")
             return
         }
 
@@ -1038,17 +1038,17 @@ final class AppModel {
                 localPlaylists[index].name = name
                 localPlaylists[index].updatedAt = Date()
             }
-            showToast("歌单已重命名", icon: "pencil")
+            showToast(String(localized: "Playlist renamed"), icon: "pencil")
             await synchronizeLocalPlaylists(notifyFailure: true)
         } catch {
-            showToast("重命名失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            showToast(String(localized: "Rename failed: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
         }
     }
 
     @discardableResult
     func deletePlaylist(_ playlist: Playlist) async -> Bool {
         guard playlist.isLocal else {
-            showToast("Audio Station 歌单请在群晖中删除", icon: "lock.fill")
+            showToast(String(localized: "Delete Audio Station playlists in Synology"), icon: "lock.fill")
             return false
         }
 
@@ -1058,11 +1058,11 @@ final class AppModel {
             guard generation == syncGeneration else { return true }
             localPlaylists.removeAll { $0.id == playlist.id }
             playlistSongsCache.removeValue(forKey: playlist.id)
-            showToast("已删除「\(playlist.displayName)」", icon: "trash")
+            showToast(String(localized: "Deleted “\(playlist.displayName)”"), icon: "trash")
             await synchronizeLocalPlaylists(notifyFailure: true)
             return true
         } catch {
-            showToast("删除歌单失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            showToast(String(localized: "Failed to delete playlist: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
             return false
         }
     }
@@ -1070,11 +1070,11 @@ final class AppModel {
     @discardableResult
     func add(_ song: Song, to playlist: Playlist) async -> Bool {
         guard playlist.isLocal else {
-            showToast("Audio Station 歌单是只读的，可在群晖中添加歌曲", icon: "lock.fill")
+            showToast(String(localized: "Audio Station playlists are read-only; add songs in Synology"), icon: "lock.fill")
             return false
         }
         if playlistSongsCache[playlist.id]?.contains(where: { $0.id == song.id }) == true {
-            showToast("这首歌曲已经在歌单里了", icon: "checkmark.circle")
+            showToast(String(localized: "This song is already in the playlist"), icon: "checkmark.circle")
             return false
         }
 
@@ -1087,7 +1087,7 @@ final class AppModel {
             )
             guard generation == syncGeneration else { return inserted }
             guard inserted else {
-                showToast("这首歌曲已经在歌单里了", icon: "checkmark.circle")
+                showToast(String(localized: "This song is already in the playlist"), icon: "checkmark.circle")
                 return false
             }
             if var cached = playlistSongsCache[playlist.id] {
@@ -1103,11 +1103,11 @@ final class AppModel {
             }
             await refreshLocalPlaylistMetadata()
             guard generation == syncGeneration else { return true }
-            showToast("已添加到「\(playlist.displayName)」", icon: "text.badge.plus")
+            showToast(String(localized: "Added to “\(playlist.displayName)”"), icon: "text.badge.plus")
             await synchronizeLocalPlaylists(notifyFailure: true)
             return true
         } catch {
-            showToast("添加歌曲失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            showToast(String(localized: "Failed to add songs: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
             return false
         }
     }
@@ -1115,7 +1115,7 @@ final class AppModel {
     @discardableResult
     func remove(_ song: Song, from playlist: Playlist) async -> Bool {
         guard playlist.isLocal else {
-            showToast("Audio Station 歌单是只读的", icon: "lock.fill")
+            showToast(String(localized: "Audio Station playlists are read-only"), icon: "lock.fill")
             return false
         }
 
@@ -1133,11 +1133,11 @@ final class AppModel {
             }
             await refreshLocalPlaylistMetadata()
             guard generation == syncGeneration else { return true }
-            showToast("已从歌单移除", icon: "minus.circle")
+            showToast(String(localized: "Removed from Playlist"), icon: "minus.circle")
             await synchronizeLocalPlaylists(notifyFailure: true)
             return true
         } catch {
-            showToast("移除歌曲失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            showToast(String(localized: "Couldn't remove song: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
             return false
         }
     }
@@ -1149,7 +1149,7 @@ final class AppModel {
         let scope = activeScope
         if playlistWriteDeniedNamespace == namespace {
             if notifyFailure {
-                showToast("当前账号没有歌单写入权限，已仅保存在本机", icon: "internaldrive")
+                showToast(String(localized: "The current account doesn't have permission to write playlists, so this was saved on this device only"), icon: "internaldrive")
             }
             return
         }
@@ -1168,13 +1168,13 @@ final class AppModel {
             if let synologyError = error as? SynologyError, synologyError == .playlistWritePermissionDenied {
                 playlistWriteDeniedNamespace = namespace
                 if notifyFailure {
-                    showToast("当前账号没有歌单写入权限，已仅保存在本机", icon: "internaldrive")
+                    showToast(String(localized: "The current account doesn't have permission to write playlists, so this was saved on this device only"), icon: "internaldrive")
                 }
                 return
             }
-            syncError = "歌单已保存在本机，群晖同步失败：\(error.localizedDescription)"
+            syncError = String(localized: "The playlist was saved on this device, but Synology sync failed: \(error.localizedDescription)")
             if notifyFailure {
-                showToast("已保存本机，下次连接或刷新时重试同步", icon: "exclamationmark.triangle.fill")
+                showToast(String(localized: "Saved on this device; sync will be retried on the next connection or refresh"), icon: "exclamationmark.triangle.fill")
             }
         }
     }
@@ -1201,7 +1201,7 @@ final class AppModel {
             return
         }
         player.addToQueue([song], playNext: true)
-        showToast("已设为下一首播放", icon: "text.line.first.and.arrowtriangle.forward")
+        showToast(String(localized: "Set to play next"), icon: "text.line.first.and.arrowtriangle.forward")
     }
 
     func removeFromQueue(_ song: Song) {
@@ -1370,13 +1370,13 @@ final class AppModel {
                                 self.artworkCacheFailures += 1
                                 let nsError = error as NSError
                                 if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
-                                    self.artworkCacheError = "存储空间不足，封面下载已暂停；已缓存封面仍可使用。"
+                                    self.artworkCacheError = String(localized: "Storage space is low, so artwork downloads are paused; cached artwork is still available.")
                                     self.artworkQueue = ArtworkQueue()
                                 } else if nsError.domain == NSURLErrorDomain,
                                           [NSURLErrorNotConnectedToInternet, NSURLErrorCannotConnectToHost,
                                            NSURLErrorCannotFindHost, NSURLErrorTimedOut,
                                            NSURLErrorNetworkConnectionLost].contains(nsError.code) {
-                                    self.artworkCacheError = "NAS 暂时不可用，封面下载已暂停；下次同步时继续。"
+                                    self.artworkCacheError = String(localized: "The NAS is temporarily unavailable; artwork download is paused and will resume at the next sync.")
                                     self.artworkQueue = ArtworkQueue()
                                 }
                             }
@@ -1417,9 +1417,9 @@ final class AppModel {
             artworkCacheFailures = 0
             artworkCacheError = nil
             await refreshArtworkCacheState()
-            showToast("已清除本地封面缓存", icon: "photo")
+            showToast(String(localized: "Cleared local cover cache"), icon: "photo")
         } catch {
-            artworkCacheError = "清除封面缓存失败：\(error.localizedDescription)"
+            artworkCacheError = String(localized: "Failed to clear artwork cache: \(error.localizedDescription)")
         }
     }
 
@@ -1562,7 +1562,7 @@ final class AppModel {
     var favoritesPlaylist: Playlist {
         Playlist(
             id: "local-favorites",
-            name: "我喜欢的音乐",
+            name: String(localized: "My favorite music"),
             songCount: favorites.count,
             kind: .favorites,
             coverSongID: favorites.first?.id
@@ -1599,11 +1599,11 @@ final class AppModel {
 
     var connectionBadge: String {
         switch connection {
-        case .demo: return "演示"
-        case .connected: return "在线"
-        case .connecting: return "连接中"
-        case .failed: return "离线"
-        case .unconfigured: return "未连接"
+        case .demo: return String(localized: "Demo")
+        case .connected: return String(localized: "Online")
+        case .connecting: return String(localized: "Connecting")
+        case .failed: return String(localized: "Offline")
+        case .unconfigured: return String(localized: "Not Connected")
         }
     }
 
@@ -1657,7 +1657,7 @@ final class AppModel {
         Task {
             try? await audioCache.clear()
             await refreshAudioCacheState()
-            showToast("已清除本地歌曲缓存", icon: "internaldrive")
+            showToast(String(localized: "Cleared local song cache"), icon: "internaldrive")
         }
     }
 
@@ -1699,13 +1699,13 @@ final class AppModel {
         cancelSleepTimer()
         let end = Date().addingTimeInterval(TimeInterval(minutes * 60))
         sleepTimerEnd = end
-        showToast("将在 \(minutes) 分钟后停止播放", icon: "moon.zzz.fill")
+        showToast(String(localized: "Playback will stop in \(minutes) minutes"), icon: "moon.zzz.fill")
         sleepTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(minutes) * 60 * 1_000_000_000)
             guard !Task.isCancelled, let self else { return }
             self.player.pause()
             self.sleepTimerEnd = nil
-            self.showToast("定时关闭：已暂停播放", icon: "moon.zzz.fill")
+            self.showToast(String(localized: "Sleep Timer: Playback Paused"), icon: "moon.zzz.fill")
         }
     }
 

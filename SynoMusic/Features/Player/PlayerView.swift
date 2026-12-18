@@ -72,7 +72,7 @@ struct PlayerView: View {
                                         .contentShape(Rectangle())
                                         .onTapGesture { showLyrics = true }
                                         .accessibilityAddTraits(.isButton)
-                                        .accessibilityLabel("显示歌词")
+                                        .accessibilityLabel("Show Lyrics")
                                         .accessibilityIdentifier("vinylLyricsToggle")
                                         .transition(.opacity.combined(with: .move(edge: .leading)))
                                 }
@@ -278,11 +278,11 @@ struct PlayerView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("关闭播放器")
+            .accessibilityLabel("Close player")
             .accessibilityIdentifier("playerClose")
 
             VStack(spacing: 2) {
-                Text("正在播放")
+                Text("Now Playing")
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(1)
                     .foregroundStyle(.white.opacity(0.55))
@@ -415,16 +415,16 @@ struct PlayerView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel(model.isFavorite(song) ? "取消喜欢" : "喜欢")
+            .accessibilityLabel(model.isFavorite(song) ? "Remove from Favorites" : "Like")
 
         }
     }
 
     // MARK: - Controls
 
-    private var playbackModeLabel: String {
-        if model.player.queue.repeatMode == .one { return "单曲循环" }
-        return model.player.queue.shuffleEnabled ? "随机播放" : "顺序播放"
+    private var playbackModeLabel: LocalizedStringKey {
+        if model.player.queue.repeatMode == .one { return "Repeat One" }
+        return model.player.queue.shuffleEnabled ? "Shuffle" : "Play in order"
     }
 
     private var playbackModeIcon: String {
@@ -458,9 +458,9 @@ struct PlayerView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("播放模式")
+            .accessibilityLabel("Playback Mode")
             .accessibilityValue(playbackModeLabel)
-            .accessibilityHint("轻点切换顺序播放、随机播放或单曲循环")
+            .accessibilityHint("Tap to switch between play in order, shuffle, and repeat one.")
             .accessibilityIdentifier("playbackModeButton")
 
             Button {
@@ -478,7 +478,7 @@ struct PlayerView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("上一首")
+            .accessibilityLabel("Previous")
 
             Button {
                 Haptics.tap()
@@ -499,7 +499,7 @@ struct PlayerView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel(model.player.isPlaying ? "暂停" : "播放")
+            .accessibilityLabel(model.player.isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("playPauseButton")
 
             Button {
@@ -513,7 +513,7 @@ struct PlayerView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("下一首")
+            .accessibilityLabel("Next")
 
             queueButton
         }
@@ -531,8 +531,8 @@ struct PlayerView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("播放队列")
-        .accessibilityValue("\(model.player.queue.count) 首歌曲")
+        .accessibilityLabel("Playback queue")
+        .accessibilityValue("\(model.player.queue.count) songs")
         .accessibilityIdentifier("queueButton")
     }
 
@@ -546,7 +546,7 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.65))
                     .lineLimit(2)
                 Spacer()
-                Button("重试") {
+                Button("Retry") {
                     Haptics.tap()
                     model.player.retryCurrent()
                 }
@@ -564,13 +564,13 @@ struct PlayerView: View {
             Image(systemName: "music.note")
                 .font(.system(size: 46, weight: .light))
                 .foregroundStyle(.white.opacity(0.4))
-            Text("还没有正在播放的歌曲")
+            Text("No song playing yet")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.8))
-            Text("从推荐、歌单或歌手中选择一首歌开始吧。")
+            Text("Choose a song from recommendations, playlists, or artists to get started.")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.4))
-            Button("返回") { dismiss() }
+            Button("Back") { dismiss() }
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 22)
@@ -581,18 +581,18 @@ struct PlayerView: View {
         }
     }
 
-    private var sourceLabel: String {
-        if model.connection.isDemo { return "本地演示音频" }
-        if case .connected = model.connection { return "来自群晖 NAS · 原始码流" }
-        return "离线播放"
+    private var sourceLabel: LocalizedStringKey {
+        if model.connection.isDemo { return "Local Demo Audio" }
+        if case .connected = model.connection { return "From Synology NAS · Original Bitstream" }
+        return "Offline playback"
     }
 
-    private var lyricsSourceLabel: String? {
+    private var lyricsSourceLabel: LocalizedStringKey? {
         switch model.lyricsSource {
         case .audioStation:
-            return model.connection.isDemo ? "歌词来自本地演示" : "歌词来自 Audio Station"
+            return model.connection.isDemo ? "Lyrics from the local demo" : "Lyrics from Audio Station"
         case .lrclib:
-            return "歌词来自 LRCLIB"
+            return "Lyrics from LRCLIB"
         case nil:
             return nil
         }
@@ -627,7 +627,7 @@ private struct PlayerLyricPreview: View {
     var body: some View {
         Group {
             if model.lyricsLoading {
-                Text("歌词加载中…")
+                Text("Loading lyrics…")
             } else if let lyric = currentLyricText {
                 Button(action: onOpen) {
                     Text(lyric)
@@ -638,7 +638,7 @@ private struct PlayerLyricPreview: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Text(" ")
+                Text(verbatim: " ")
             }
         }
         .font(.system(size: 16))
@@ -748,7 +748,7 @@ private struct PlayerMoreMenuButton: View, Equatable {
                 .clipShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("更多播放选项")
+        .accessibilityLabel("More Playback Options")
         .accessibilityIdentifier("playerMoreButton")
     }
 }
@@ -780,13 +780,13 @@ private struct PlayerMoreMenuPanel: View {
         guard let end = model.sleepTimerEnd else { return nil }
         let remaining = end.timeIntervalSinceNow
         guard remaining > 0 else { return nil }
-        return "\(max(1, Int(ceil(remaining / 60)))) 分"
+        return String(localized: "\(max(1, Int(ceil(remaining / 60)))) min")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             menuRow(
-                title: squareArtwork ? "切换到黑胶唱片" : "切换到方形封面",
+                title: squareArtwork ? "Switch to vinyl record" : "Switch to square cover",
                 icon: squareArtwork ? "opticaldisc" : "photo"
             ) {
                 squareArtwork.toggle()
@@ -799,7 +799,7 @@ private struct PlayerMoreMenuPanel: View {
             toggleRow
 
             expandableRow(
-                title: "电平样式",
+                title: "Level Style",
                 icon: "slider.horizontal.3",
                 detail: currentStyle.title,
                 isExpanded: expanded == .style
@@ -809,7 +809,7 @@ private struct PlayerMoreMenuPanel: View {
             if expanded == .style { stylePicker }
 
             expandableRow(
-                title: "睡眠定时",
+                title: "Sleep Timer",
                 icon: "moon.zzz",
                 detail: sleepTimerDetail,
                 isExpanded: expanded == .timer
@@ -820,7 +820,7 @@ private struct PlayerMoreMenuPanel: View {
 
             separator
 
-            menuRow(title: "停止播放", icon: "stop.fill", destructive: true) {
+            menuRow(title: "Stop playback", icon: "stop.fill", destructive: true) {
                 model.player.stopAndClear()
                 onDismiss()
                 dismiss()
@@ -846,7 +846,7 @@ private struct PlayerMoreMenuPanel: View {
     }
 
     private func menuRow(
-        title: String,
+        title: LocalizedStringKey,
         icon: String,
         destructive: Bool = false,
         action: @escaping () -> Void
@@ -876,23 +876,23 @@ private struct PlayerMoreMenuPanel: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(AppTheme.accent)
                 .frame(width: 16)
-            Text("电平特效")
+            Text("Level Effects")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white.opacity(0.92))
             Spacer(minLength: 4)
-            Toggle("电平特效", isOn: $levelEffectEnabled)
+            Toggle("Level Effects", isOn: $levelEffectEnabled)
                 .labelsHidden()
                 .tint(AppTheme.accent)
                 .scaleEffect(0.72, anchor: .trailing)
                 .frame(width: 44, height: 22)
-                .accessibilityLabel("电平特效")
+                .accessibilityLabel("Level Effects")
         }
         .padding(.horizontal, 9)
         .frame(height: 34)
     }
 
     private func expandableRow(
-        title: String,
+        title: LocalizedStringKey,
         icon: String,
         detail: String?,
         isExpanded: Bool,
@@ -954,7 +954,7 @@ private struct PlayerMoreMenuPanel: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(style.title)
-                .accessibilityValue(isSelected ? "当前样式" : "")
+                .accessibilityValue(isSelected ? Text("Current style") : Text(verbatim: ""))
             }
         }
         .padding(.horizontal, 9)
@@ -963,19 +963,19 @@ private struct PlayerMoreMenuPanel: View {
 
     private var timerPicker: some View {
         HStack(spacing: 5) {
-            sleepButton(title: "关闭") {
+            sleepButton(title: "Close") {
                 model.cancelSleepTimer()
                 onDismiss()
             }
-            sleepButton(title: "15分") {
+            sleepButton(title: "15 min") {
                 model.startSleepTimer(minutes: 15)
                 onDismiss()
             }
-            sleepButton(title: "30分") {
+            sleepButton(title: "30 min") {
                 model.startSleepTimer(minutes: 30)
                 onDismiss()
             }
-            sleepButton(title: "60分") {
+            sleepButton(title: "60 min") {
                 model.startSleepTimer(minutes: 60)
                 onDismiss()
             }
@@ -984,7 +984,7 @@ private struct PlayerMoreMenuPanel: View {
         .padding(.bottom, 4)
     }
 
-    private func sleepButton(title: String, action: @escaping () -> Void) -> some View {
+    private func sleepButton(title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11, weight: .medium))
@@ -1017,9 +1017,9 @@ enum PlayerLevelEffectStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .fluid: return "流体"
-        case .bars: return "柱状"
-        case .orbit: return "环绕"
+        case .fluid: return String(localized: "Fluid")
+        case .bars: return String(localized: "Bars")
+        case .orbit: return String(localized: "Surround")
         }
     }
 
@@ -1439,7 +1439,7 @@ struct LyricsPane: View {
             if isLoading {
                 VStack(spacing: 12) {
                     ProgressView().tint(.white.opacity(0.7))
-                    Text("正在加载歌词…")
+                    Text("Loading lyrics…")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.4))
                 }
@@ -1462,7 +1462,7 @@ struct LyricsPane: View {
                     Image(systemName: "text.alignleft")
                         .font(.system(size: 32, weight: .light))
                         .foregroundStyle(.white.opacity(0.25))
-                    Text("暂无歌词")
+                    Text("No Lyrics")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.white.opacity(0.55))
                     Text(emptyStateDetail)
@@ -1478,11 +1478,11 @@ struct LyricsPane: View {
         .onDisappear { resumeFollowingTask?.cancel() }
     }
 
-    private var emptyStateDetail: String {
+    private var emptyStateDetail: LocalizedStringKey {
         if onlineLookupEnabled {
-            return "Audio Station 与 LRCLIB 都没有匹配到歌词"
+            return "No lyrics matched in Audio Station or LRCLIB"
         }
-        return "Audio Station 没有匹配到歌词，在线补全已关闭"
+        return "No lyrics matched in Audio Station; online completion is off"
     }
 
     private func syncedLyrics(_ lyrics: Lyrics) -> some View {

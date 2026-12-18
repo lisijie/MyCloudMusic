@@ -24,7 +24,7 @@ struct MiniPlayer: View {
                         )
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(song.title)
+                            Text(song.unknownSafeTitle)
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
                                 .lineLimit(1)
@@ -46,7 +46,7 @@ struct MiniPlayer: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("openPlayerButton")
-                .accessibilityLabel("打开播放器：\(song.title)")
+                .accessibilityLabel("Open player: \(song.unknownSafeTitle)")
 
                 Button {
                     Haptics.tap()
@@ -99,12 +99,12 @@ struct MiniPlayer: View {
                 Button {
                     Task { await model.toggleFavorite(song) }
                 } label: {
-                    Label(model.isFavorite(song) ? "取消喜欢" : "添加到我喜欢", systemImage: "heart")
+                    Label(model.isFavorite(song) ? "Remove from Favorites" : "Add to Favorites", systemImage: "heart")
                 }
                 Button(role: .destructive) {
                     model.player.stopAndClear()
                 } label: {
-                    Label("停止播放", systemImage: "stop.fill")
+                    Label("Stop playback", systemImage: "stop.fill")
                 }
             }
             .sheet(isPresented: $showQueue) {
@@ -126,9 +126,9 @@ struct MiniPlayer: View {
         return model.player.isPlaying ? "pause.fill" : "play.fill"
     }
 
-    private var miniPlayerControlLabel: String {
-        if case .failed = model.player.status { return "重试播放" }
-        return model.player.isPlaying ? "暂停" : "播放"
+    private var miniPlayerControlLabel: LocalizedStringKey {
+        if case .failed = model.player.status { return "Retry playback" }
+        return model.player.isPlaying ? "Pause" : "Play"
     }
 }
 

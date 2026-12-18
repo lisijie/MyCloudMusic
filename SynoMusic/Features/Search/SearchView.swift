@@ -15,7 +15,21 @@ func highlightedSearchText(_ title: String, query: String) -> Text {
 }
 
 private enum SearchCategory: String, CaseIterable {
-    case all = "全部", songs = "单曲", artists = "歌手", albums = "专辑", playlists = "歌单"
+    case all
+    case songs
+    case artists
+    case albums
+    case playlists
+
+    var title: String {
+        switch self {
+        case .all: return String(localized: "All")
+        case .songs: return String(localized: "Songs")
+        case .artists: return String(localized: "Artists")
+        case .albums: return String(localized: "Albums")
+        case .playlists: return String(localized: "Playlists")
+        }
+    }
 
     func includes(_ category: Self) -> Bool {
         self == .all || self == category
@@ -41,19 +55,19 @@ struct SearchView: View {
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     recentSearches
                 } else if isSearching {
-                    ProgressView("正在搜索…")
+                    ProgressView("Searching…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if results.isEmpty {
                     EmptyStateView(
                         icon: "magnifyingglass",
-                        title: "没有找到「\(query)」",
-                        message: "试试歌曲名、歌手或专辑名。"
+                        title: "No results for “\(query)”",
+                        message: "Try a song, artist, or album name."
                     )
                     Spacer()
                 } else {
-                    Picker("搜索分类", selection: $category) {
+                    Picker("Search categories", selection: $category) {
                         ForEach(SearchCategory.allCases, id: \.self) { item in
-                            Text(item.rawValue).tag(item)
+                            Text(item.title).tag(item)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -65,7 +79,7 @@ struct SearchView: View {
             }
             .padding(.top, 8)
             .background(AppTheme.background(scheme).ignoresSafeArea())
-            .navigationTitle("")
+            .navigationTitle(Text(verbatim: ""))
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: query) {
                 songLimit = 40
@@ -114,7 +128,7 @@ struct SearchView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
-                TextField("搜索音乐、歌手、歌单", text: $query)
+                TextField("Search music, artists, playlists", text: $query)
                     .focused($focused)
                     .accessibilityIdentifier("searchField")
                     .font(.system(size: 15))
@@ -142,7 +156,7 @@ struct SearchView: View {
             .background(AppTheme.elevated(scheme))
             .clipShape(Capsule())
 
-            Button("取消") { close() }
+            Button("Cancel") { close() }
                 .font(.system(size: 14))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
         }
@@ -154,7 +168,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if !model.searchHistory.isEmpty {
                     HStack {
-                        Text("最近搜索")
+                        Text("Recent Searches")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(AppTheme.primaryText(scheme))
                         Spacer()
@@ -187,7 +201,7 @@ struct SearchView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("探索你的音乐库")
+                    Text("Explore your library")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText(scheme))
                     ForEach(suggestions, id: \.self) { suggestion in
@@ -227,7 +241,7 @@ struct SearchView: View {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if category.includes(.songs), !results.songs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        resultHeader("单曲", count: results.songs.count)
+                        resultHeader("Songs", count: results.songs.count)
                         if category == .songs {
                             HStack(spacing: 10) {
                                 PlayAllButton { model.playAll(results.songs) }
@@ -250,7 +264,7 @@ struct SearchView: View {
                                 }
                             } label: {
                                 HStack {
-                                    Text(category == .all ? "查看全部 \(results.songs.count) 首" : "加载更多单曲")
+                                    Text(category == .all ? "View All \(results.songs.count) Songs" : "Load More Songs")
                                     Spacer()
                                     Image(systemName: category == .all ? "chevron.right" : "chevron.down")
                                 }
@@ -266,7 +280,7 @@ struct SearchView: View {
 
                 if category.includes(.artists), !results.artists.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        resultHeader("歌手", count: results.artists.count)
+                        resultHeader("Artists", count: results.artists.count)
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 16) {
                                 ForEach(results.artists) { artist in
@@ -282,7 +296,7 @@ struct SearchView: View {
 
                 if category.includes(.albums), !results.albums.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        resultHeader("专辑", count: results.albums.count)
+                        resultHeader("Albums", count: results.albums.count)
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(alignment: .top, spacing: 14) {
                                 ForEach(results.albums) { album in
@@ -298,7 +312,7 @@ struct SearchView: View {
 
                 if category.includes(.playlists), !results.playlists.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        resultHeader("歌单", count: results.playlists.count)
+                        resultHeader("Playlists", count: results.playlists.count)
                         ForEach(results.playlists) { playlist in
                             NavigationLink(value: Route.playlist(playlist)) {
                                 HStack(spacing: 12) {
@@ -307,7 +321,7 @@ struct SearchView: View {
                                         highlightedSearchText(playlist.displayName, query: query.trimmingCharacters(in: .whitespacesAndNewlines))
                                             .font(.system(size: 14, weight: .semibold))
                                             .foregroundStyle(AppTheme.primaryText(scheme))
-                                        Text("\(playlist.songCount) 首 · 歌单")
+                                        Text("\(playlist.songCount) songs · Playlist")
                                             .font(.system(size: 11))
                                             .foregroundStyle(AppTheme.secondaryText(scheme))
                                     }
@@ -325,8 +339,8 @@ struct SearchView: View {
                 if categoryIsEmpty {
                     EmptyStateView(
                         icon: "magnifyingglass",
-                        title: "没有匹配的\(category.rawValue)",
-                        message: "试试其他分类或关键词。"
+                        title: "No matching \(category.title)",
+                        message: "Try another category or keyword."
                     )
                 }
             }
@@ -351,12 +365,12 @@ struct SearchView: View {
         }
     }
 
-    private func resultHeader(_ title: String, count: Int) -> some View {
+    private func resultHeader(_ title: LocalizedStringKey, count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(title)
                 .font(.system(size: 17, weight: .bold))
                 .foregroundStyle(AppTheme.primaryText(scheme))
-            Text("\(count)")
+            Text(verbatim: "\(count)")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(AppTheme.tertiaryText(scheme))
         }
@@ -364,9 +378,9 @@ struct SearchView: View {
 
     private var suggestions: [String] {
         var items: [String] = []
-        if let artist = model.popularArtists.first { items.append(artist.name) }
-        if let album = model.albums.first { items.append(album.name) }
-        if let song = model.songs.first { items.append(song.title) }
+        if let artist = model.popularArtists.first { items.append(artist.displayName) }
+        if let album = model.albums.first { items.append(album.displayName) }
+        if let song = model.songs.first { items.append(song.unknownSafeTitle) }
         if let genre = model.songs.compactMap({ $0.genre.isEmpty ? nil : $0.genre }).first {
             items.append(genre)
         }

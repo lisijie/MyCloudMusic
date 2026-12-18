@@ -80,7 +80,7 @@ struct SongRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    highlightedSearchText(song.title, query: searchHighlight)
+                    highlightedSearchText(song.unknownSafeTitle, query: searchHighlight)
                         .font(.system(size: titleSize, weight: density == .regular ? .semibold : .medium))
                         .foregroundStyle(isCurrent ? AppTheme.accent : AppTheme.primaryText(scheme))
                         .lineLimit(1)
@@ -92,7 +92,7 @@ struct SongRow: View {
                     highlightedSearchText(song.unknownSafeArtist, query: searchHighlight)
                         .lineLimit(1)
                     if showAlbum {
-                        Text("·")
+                        Text(verbatim: "·")
                         highlightedSearchText(song.unknownSafeAlbum, query: searchHighlight)
                             .lineLimit(1)
                     }
@@ -100,7 +100,7 @@ struct SongRow: View {
                 .font(.system(size: secondarySize))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
                 if needsRelink {
-                    Text("需要重新关联")
+                    Text("Relink required")
                         .font(.system(size: secondarySize))
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                 }
@@ -132,7 +132,7 @@ struct SongRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(isFavorite ? "取消喜欢" : "喜欢")
+                .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Like")
             }
 
             if showMenu {
@@ -147,7 +147,7 @@ struct SongRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(swipeOpen ? "收起操作" : "更多操作")
+                .accessibilityLabel(swipeOpen ? "Hide actions" : "More actions")
             }
             }
             .padding(.horizontal, 6)
@@ -200,15 +200,15 @@ struct SongRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(song.title)，\(song.unknownSafeArtist)")
-        .accessibilityValue(isCurrent ? "正在播放" : "")
-        .accessibilityHint(needsRelink ? "需要重新关联" : "轻点播放，左滑可显示快捷操作")
+        .accessibilityLabel("\(song.unknownSafeTitle), \(song.unknownSafeArtist)")
+        .accessibilityValue(isCurrent ? Text("Now Playing") : Text(verbatim: ""))
+        .accessibilityHint(needsRelink ? "Relink required" : "Tap to play. Swipe left to show quick actions.")
         .accessibilityIdentifier("songRow-\(song.id)")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: isFavorite ? "取消喜欢" : "喜欢") {
+        .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Like") {
             Task { await model.toggleFavorite(song) }
         }
-        .accessibilityAction(named: "下一首播放") {
+        .accessibilityAction(named: "Play next") {
             guard !needsRelink else { return }
             model.playNext(song)
         }
@@ -222,12 +222,12 @@ struct SongRow: View {
                 closeSwipeActions()
             } label: {
                 swipeActionLabel(
-                    title: isFavorite ? "取消" : "喜欢",
+                    title: isFavorite ? "Cancel" : "Like",
                     systemImage: isFavorite ? "heart.slash.fill" : "heart.fill",
                     color: Color(hex: 0xE75480)
                 )
             }
-            .accessibilityLabel(isFavorite ? "取消喜欢" : "喜欢")
+            .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Like")
 
             Button {
                 Haptics.tap()
@@ -235,13 +235,13 @@ struct SongRow: View {
                 closeSwipeActions()
             } label: {
                 swipeActionLabel(
-                    title: "下一首",
+                    title: "Next",
                     systemImage: "text.line.first.and.arrowtriangle.forward",
                     color: AppTheme.accent
                 )
             }
             .disabled(needsRelink)
-            .accessibilityLabel("下一首播放")
+            .accessibilityLabel("Play next")
 
             if !model.localPlaylists.isEmpty {
                 Menu {
@@ -255,13 +255,13 @@ struct SongRow: View {
                     }
                 } label: {
                     swipeActionLabel(
-                        title: "歌单",
+                        title: "Playlist",
                         systemImage: "music.note.list",
                         color: Color(hex: 0x5B657A)
                     )
                 }
                 .disabled(needsRelink)
-                .accessibilityLabel("加入歌单")
+                .accessibilityLabel("Add to Playlist")
             }
 
             if let playlist = removablePlaylist {
@@ -271,18 +271,18 @@ struct SongRow: View {
                     closeSwipeActions()
                 } label: {
                     swipeActionLabel(
-                        title: "移除",
+                        title: "Remove",
                         systemImage: "minus.circle.fill",
                         color: Color(hex: 0xC0392B)
                     )
                 }
-                .accessibilityLabel("从歌单移除")
+                .accessibilityLabel("Remove from playlist")
             }
         }
         .buttonStyle(.plain)
     }
 
-    private func swipeActionLabel(title: String, systemImage: String, color: Color) -> some View {
+    private func swipeActionLabel(title: LocalizedStringKey, systemImage: String, color: Color) -> some View {
         VStack(spacing: 4) {
             Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .semibold))

@@ -9,7 +9,7 @@ struct ServerLoginView: View {
         var title: String {
             switch self {
             case .quickConnect: return "QuickConnect"
-            case .address: return "服务器地址"
+            case .address: return String(localized: "Server Address")
             }
         }
     }
@@ -35,6 +35,7 @@ struct ServerLoginView: View {
     @State private var requiresOTP = false
     @State private var didPrefill = false
     @State private var isStartingDemo = false
+    private let portPlaceholder = "5000"
 
     var body: some View {
         NavigationStack {
@@ -66,11 +67,11 @@ struct ServerLoginView: View {
                 .disabled(isConnecting)
             }
             .background(AppTheme.background(scheme).ignoresSafeArea())
-            .navigationTitle("连接群晖 NAS")
+            .navigationTitle("Connect to Synology NAS")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { close() }
+                    Button("Cancel") { close() }
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                 }
             }
@@ -97,10 +98,10 @@ struct ServerLoginView: View {
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("连接你的音乐库")
+                    Text("Connect your music library")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(AppTheme.primaryText(scheme))
-                    Text("音频从 NAS 直接串流到这台设备")
+                    Text("Audio streams directly from the NAS to this device")
                         .font(.system(size: 12))
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                 }
@@ -110,9 +111,9 @@ struct ServerLoginView: View {
 
     private var addressSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("连接方式")
+            sectionTitle("Connection method")
 
-            Picker("连接方式", selection: $connectionMethod) {
+            Picker("Connection method", selection: $connectionMethod) {
                 ForEach(ConnectionMethod.allCases, id: \.self) { method in
                     Text(method.title).tag(method)
                 }
@@ -125,7 +126,7 @@ struct ServerLoginView: View {
             if connectionMethod == .quickConnect {
                 VStack(spacing: 0) {
                     fieldRow(icon: "link", label: "QuickConnect ID") {
-                        TextField("例如 my-nas", text: $quickConnectID)
+                        TextField("e.g. my-nas", text: $quickConnectID)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -135,7 +136,7 @@ struct ServerLoginView: View {
                 }
                 .appCard(scheme)
 
-                Text("可在 DSM「控制面板 → 外部访问 → QuickConnect」中查看。国内与国际 QuickConnect 会自动选择，优先尝试局域网直连。")
+                Text("You can check this in DSM under Control Panel → External Access → QuickConnect. Domestic and international QuickConnect are selected automatically, with a direct LAN connection tried first.")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
                     .fixedSize(horizontal: false, vertical: true)
@@ -143,33 +144,33 @@ struct ServerLoginView: View {
 
                 if !quickConnectID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                    normalizedQuickConnectID(quickConnectID) == nil {
-                    Text("ID 格式不正确，只能包含字母、数字、连字符或下划线。")
+                    Text("Invalid ID format. Only letters, numbers, hyphens, and underscores are allowed.")
                         .font(.system(size: 11))
                         .foregroundStyle(.orange)
                         .padding(.leading, 4)
                 }
             } else {
                 VStack(spacing: 0) {
-                    fieldRow(icon: "network", label: "地址") {
-                        TextField("192.168.1.10 或 nas.local", text: $host)
+                    fieldRow(icon: "network", label: "Address") {
+                        TextField("192.168.1.10 or nas.local", text: $host)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .multilineTextAlignment(.trailing)
                     }
                     divider
-                    fieldRow(icon: "number", label: "端口") {
-                        TextField("5000", text: $port)
+                    fieldRow(icon: "number", label: "Port") {
+                        TextField(portPlaceholder, text: $port)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                     }
                     divider
                     HStack {
-                        Label("使用 HTTPS", systemImage: "lock")
+                        Label("Use HTTPS", systemImage: "lock")
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.primaryText(scheme))
                         Spacer()
-                        Toggle("", isOn: $useHTTPS)
+                        Toggle(isOn: $useHTTPS) { EmptyView() }
                             .labelsHidden()
                             .tint(AppTheme.accent)
                             .onChange(of: useHTTPS) { _, newValue in
@@ -183,7 +184,7 @@ struct ServerLoginView: View {
                 }
                 .appCard(scheme)
 
-                Text("在 DSM「控制面板 → 网络 → DSM 端口」可以查看实际端口。")
+                Text("You can check the actual port in DSM under Control Panel → Network → DSM Ports.")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
                     .padding(.leading, 4)
@@ -193,18 +194,18 @@ struct ServerLoginView: View {
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("DSM 账号")
+            sectionTitle("DSM account")
             VStack(spacing: 0) {
-                fieldRow(icon: "person", label: "账号") {
-                    TextField("DSM 用户名", text: $account)
+                fieldRow(icon: "person", label: "Account") {
+                    TextField("DSM username", text: $account)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .textContentType(.username)
                         .multilineTextAlignment(.trailing)
                 }
                 divider
-                fieldRow(icon: "key", label: "密码") {
-                    SecureField("DSM 密码", text: $password)
+                fieldRow(icon: "key", label: "Password") {
+                    SecureField("DSM password", text: $password)
                         .textContentType(.password)
                         .multilineTextAlignment(.trailing)
                 }
@@ -212,7 +213,7 @@ struct ServerLoginView: View {
             .appCard(scheme)
 
             if model.savedConfiguration != nil {
-                Text("已保存连接信息，重新连接时会自动填充地址与账号。")
+                Text("Connection details saved. The address and account will be filled in automatically when you reconnect.")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
                     .padding(.leading, 4)
@@ -222,17 +223,17 @@ struct ServerLoginView: View {
 
     private var otpSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("两步验证")
+            sectionTitle("Two-step verification")
             VStack {
-                fieldRow(icon: "lock.rotation", label: "动态码") {
-                    TextField("6 位动态验证码", text: $otpCode)
+                fieldRow(icon: "lock.rotation", label: "Verification Code") {
+                    TextField("6-digit dynamic verification code", text: $otpCode)
                         .keyboardType(.numberPad)
                         .textContentType(.oneTimeCode)
                         .multilineTextAlignment(.trailing)
                 }
             }
             .appCard(scheme)
-            Text("该账号启用了两步验证，请输入身份验证器中的 6 位验证码。")
+            Text("Two-step verification is enabled for this account. Enter the 6-digit code from your authenticator app.")
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                 .padding(.leading, 4)
@@ -247,7 +248,7 @@ struct ServerLoginView: View {
                 }
             } label: {
                 HStack {
-                    Text("高级选项")
+                    Text("Advanced options")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                     Spacer()
@@ -262,7 +263,7 @@ struct ServerLoginView: View {
                 VStack(spacing: 0) {
                     Toggle(isOn: $allowSelfSigned) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("允许自签名证书")
+                            Text("Allow self-signed certificates")
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
                             Text(selfSignedCertificateDetail)
@@ -276,16 +277,16 @@ struct ServerLoginView: View {
                     divider
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("音乐库")
+                        Text("Music library")
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.primaryText(scheme))
-                        Text("共享音乐库通常对应 Audio Station 的「共享文件夹」，个人音乐库只显示当前账号上传的音乐。")
+                        Text("The shared music library usually corresponds to the “shared folder” in Audio Station; the personal music library shows only music uploaded by the current account.")
                             .font(.system(size: 11))
                             .foregroundStyle(AppTheme.tertiaryText(scheme))
                             .fixedSize(horizontal: false, vertical: true)
-                        Picker("音乐库", selection: $library) {
-                            Text("共享").tag("shared")
-                            Text("个人").tag("personal")
+                        Picker("Music library", selection: $library) {
+                            Text("Shared").tag("shared")
+                            Text("Personal").tag("personal")
                         }
                         .pickerStyle(.segmented)
                     }
@@ -295,10 +296,10 @@ struct ServerLoginView: View {
 
                     Toggle(isOn: $rememberPassword) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("记住密码")
+                            Text("Remember Password")
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
-                            Text("密码保存在系统钥匙串中，用于下次自动连接")
+                            Text("Your password is saved in the system keychain for automatic connection next time.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                         }
@@ -319,7 +320,7 @@ struct ServerLoginView: View {
                 if isConnecting {
                     ProgressView().tint(.white)
                 }
-                Text(isConnecting ? "正在连接…" : "连接")
+                Text(isConnecting ? "Connecting…" : "Connect")
                     .font(.system(size: 16, weight: .semibold))
             }
             .foregroundStyle(.white)
@@ -347,7 +348,7 @@ struct ServerLoginView: View {
                         if isStartingDemo {
                             ProgressView().controlSize(.small)
                         }
-                        Text("没有 NAS？先体验演示模式")
+                        Text("No NAS? Try Demo mode first")
                     }
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(AppTheme.accent)
@@ -356,7 +357,7 @@ struct ServerLoginView: View {
             }
 
             if let config = model.savedConfiguration {
-                Text("上次连接：\(config.displayAddress) · \(config.account)")
+                Text("Last connected: \(config.displayAddress) · \(config.account)")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
             }
@@ -366,16 +367,16 @@ struct ServerLoginView: View {
 
     private var tips: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("连接前请确认")
+            Text("Before you connect")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
-            tip("已在 DSM 套件中心安装并打开 Audio Station")
-            tip("当前 DSM 账号拥有 Audio Station 访问权限")
+            tip("Audio Station is installed and open in DSM Package Center")
+            tip("The current DSM account has Audio Station access")
             if connectionMethod == .quickConnect {
-                tip("NAS 已启用 QuickConnect，且填写的 ID 与控制面板一致")
-                tip("NAS 保持在线；局域网内会优先直连，外部网络可自动走中继")
+                tip("QuickConnect is enabled on the NAS and the ID entered matches the control panel")
+                tip("Keep the NAS online; on a local network it prefers a direct connection, and external networks can automatically use a relay")
             } else {
-                tip("手机与 NAS 处于同一局域网，或已通过 VPN / 反向代理连通")
+                tip("The phone and NAS are on the same local network, or connected via a VPN / reverse proxy")
             }
         }
         .padding(14)
@@ -384,7 +385,7 @@ struct ServerLoginView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func tip(_ text: String) -> some View {
+    private func tip(_ text: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 7) {
             Circle()
                 .fill(AppTheme.tertiaryText(scheme))
@@ -397,7 +398,7 @@ struct ServerLoginView: View {
         }
     }
 
-    private func sectionTitle(_ text: String) -> some View {
+    private func sectionTitle(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(AppTheme.secondaryText(scheme))
@@ -406,7 +407,7 @@ struct ServerLoginView: View {
 
     private func fieldRow<Trailing: View>(
         icon: String,
-        label: String,
+        label: LocalizedStringKey,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(spacing: 10) {
@@ -464,9 +465,9 @@ struct ServerLoginView: View {
 
     private var selfSignedCertificateDetail: String {
         if connectionMethod == .quickConnect {
-            return "用于登录与接口请求；自签名证书下的音频串流仍建议改为受信任证书"
+            return String(localized: "Used for sign-in and API requests; for audio streaming with a self-signed certificate, using a trusted certificate is still recommended.")
         }
-        return "用于登录与接口请求；自签名证书下的音频串流仍建议改用 HTTP 或受信任证书"
+        return String(localized: "Used for sign-in and API requests; for audio streaming with a self-signed certificate, using HTTP or a trusted certificate is still recommended.")
     }
 
     private func prefill() {
@@ -491,7 +492,7 @@ struct ServerLoginView: View {
     private func connect() {
         if connectionMethod == .quickConnect {
             guard let id = normalizedQuickConnectID(quickConnectID) else {
-                errorMessage = "QuickConnect ID 格式不正确，请输入 DSM 控制面板中显示的 ID"
+                errorMessage = String(localized: "Invalid QuickConnect ID format. Enter the ID shown in the DSM control panel.")
                 return
             }
             let config = ServerConfiguration(
@@ -533,7 +534,7 @@ struct ServerLoginView: View {
         }
 
         guard let portValue, (1...65535).contains(portValue) else {
-            errorMessage = "端口号无效，请输入 1–65535 之间的数字"
+            errorMessage = String(localized: "Invalid port number. Enter a number between 1 and 65535.")
             return
         }
         let config = ServerConfiguration(

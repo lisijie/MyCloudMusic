@@ -136,7 +136,7 @@ public enum SynologyParser {
 
         return Song(
             id: id,
-            title: title.isEmpty ? "未知歌曲" : title,
+            title: title,
             artist: artist,
             album: album,
             albumArtist: albumArtist,
@@ -174,7 +174,7 @@ public enum SynologyParser {
             guard !seen.contains(id) else { return nil }
             seen.insert(id)
 
-            let name = raw.firstNonEmptyString("name", "title") ?? "未命名歌单"
+            let name = raw.firstNonEmptyString("name", "title") ?? ""
             let count = raw.firstInt("song_count", "songs_count", "count", "total") ?? 0
             let isSmart = raw["is_smart"]?.bool == true
                 || (raw.firstNonEmptyString("type")?.lowercased().contains("smart") ?? false)

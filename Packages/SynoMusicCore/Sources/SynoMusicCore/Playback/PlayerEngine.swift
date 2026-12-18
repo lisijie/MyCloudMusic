@@ -459,7 +459,7 @@ public final class PlayerEngine {
                         self.retryLocalSource(song: song, source: source, recover: recover)
                     } else {
                         self.setBuffering(false)
-                        self.status = .failed(item.error?.localizedDescription ?? "无法播放这首歌曲")
+                        self.status = .failed(item.error?.localizedDescription ?? String(localized: "Unable to play this song", bundle: .module, locale: AppLocalization.locale(for: .module)))
                     }
                 case .unknown:
                     break

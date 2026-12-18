@@ -1,33 +1,40 @@
 # 验证记录
 
-日期：2026-12-08（Asia/Shanghai）
-环境：macOS 27.2、Xcode 27.2 (27B52)、iOS 27.2 Simulator、iPhone 18 Pro / iPhone 17e
+最近更新：2026-12-18（多语言适配）
+环境：macOS 26.7.2（25G332）、Xcode 27.2（27B52）、Swift 6.2.1。本机未安装 iOS Simulator runtime。
+
+> 2026-12-18 更新：多语言适配已重新编译，并运行核心单元测试和文案校验；第 4–9 节是此前功能验证记录，本轮未重新执行。
 
 ## 1. 核心逻辑单元测试
 
 ```bash
 cd Packages/SynoMusicCore
+# 需要 Xcode 提供的 XCTest；若 xcode-select 指向 CommandLineTools，请先切换 Xcode 工具链，
+# 或在命令前设置 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift test
 ```
 
-结果：**62 tests, 0 failures**。
+结果：**133 tests, 0 failures**（Xcode 27.2 工具链）。
 
-覆盖：Audio Station JSON 解析、请求编码、播放队列、音频缓存 LRU 与跨实例持久化、LRC 解析、在线歌词候选匹配、纯文本回退、乐器曲排除、歌词缓存跨实例持久化、SQLite 存储、QuickConnect ID 规范化与旧配置兼容解码。
+覆盖：Audio Station JSON 解析、请求编码、播放队列、音频缓存 LRU 与跨实例持久化、LRC 解析、在线歌词候选匹配、纯文本回退、乐器曲排除、歌词缓存跨实例持久化、SQLite 存储、QuickConnect ID 规范化与旧配置兼容解码，以及语言解析与回退、Locale 构造、日期与时长格式化、未知内容的本地化显示和稳定身份键。
 
 LRCLIB 使用其公开的 `GET /api/get` 和 `GET /api/search` 接口。实际请求已验证返回 HTTP 200，包含布局所用的 `trackName`、`artistName`、`albumName`、`duration`、`plainLyrics`、`syncedLyrics` 和 `instrumental` 字段。
 
 ## 2. iOS App 构建
 
+Debug 模拟器构建（带 key 提取）：
+
 ```bash
 xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
   -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build/DerivedData \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+  SWIFT_EMIT_LOC_STRINGS=YES build
 ```
 
-结果：`BUILD SUCCEEDED`（Debug-iphonesimulator，iOS 17.0 deployment target）。
+结果：`BUILD SUCCEEDED`（Debug-iphonesimulator，iOS 17.0 deployment target，clean build）。
 
-同时验证了真机 Release 编译（未签名）：
+Release 真机构建（未签名）：
 
 ```bash
 xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
@@ -40,10 +47,13 @@ xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
 
 构建产物 Info.plist 检查：
 
-- `CFBundleDisplayName` = 汐音
+- `CFBundleDevelopmentRegion` = en
+- `CFBundleDisplayName` = NanoMusic；简体中文 / 繁体中文的 `InfoPlist.strings` 分别为「纳米音乐」/「納米音樂」
+- `CFBundleLocalizations` = en、zh-Hans、zh-Hant、ja、ko、es
+- `CFBundleName` = SynoMusic（未翻译）
 - `MinimumOSVersion` = 17.0
 - `UIBackgroundModes` = audio
-- `NSLocalNetworkUsageDescription` 已配置
+- `NSLocalNetworkUsageDescription` 已配置，且六种语言均有本地化值
 - `UILaunchScreen` = LaunchBackground
 
 ## 3. UI 自动化测试
@@ -54,19 +64,12 @@ xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
   -resultBundlePath TestResults.xcresult test
 ```
 
-结果：**3 tests, 0 failures**。
+本环境未安装 iOS Simulator runtime，无法实际执行 UI 测试。已完成：
 
-- `testDemoBrowsePlayAndManage`
-  - 首页加载「每日推荐」
-  - 搜索 “Midnight” 得到歌曲/专辑结果
-  - 进入歌单「深夜驾驶」，展示 6 首歌曲
-  - 点击播放，出现迷你播放器并进入全屏播放器
-  - 演示音频真实播放（播放进度 0:04 → 0:05）、黑胶唱片显示与旋转
-  - 切换歌词，成功加载 “Headlights carve the empty road”
-  - 打开播放队列
-  - 进入「喜欢」「歌手」「歌手详情」「我的」，打开 NAS 登录页
-- `testFavoritesFirstScreen`
-- `testOnboardingFlow`（`-reset`）：欢迎页 → 登录页，并断言 QuickConnect ID 输入框默认可见（本次针对性复跑：1 test, 0 failures）
+- `xcodebuild ... -destination 'generic/platform=iOS Simulator' build-for-testing` 成功（`TEST BUILD SUCCEEDED`）。
+- `SynoMusicUITests` 当前包含 20 个测试方法；除语言矩阵用例外，测试固定以英语界面启动，断言已更新为当前界面文案。
+- 新增 `testSupportedLanguagesAndEnglishFallback`：依次以 `en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`es`、`fr` 启动，断言演示横幅和首页 tab 标签（`fr` 断言回退为英语）。
+- 逐语种界面截图、换行和截断尚未进行目视检查，需要在安装 runtime 的环境中补做。
 
 ## 4. 锁屏控制
 
@@ -159,4 +162,23 @@ scopes: demo|4 (favorites), demo|6 (recent)
 - 远端音频解析后会在后台下载到 `Library/Caches/SynoMusic/AudioCache`，再次播放同一歌曲时由 `PlayerEngine` 直接加载本地文件。
 - 每次缓存命中都会更新最近访问时间；写入新歌曲、降低容量或启动时超过上限，都会按 LRU 从最久未访问的文件开始清理。
 - 设置页提供 200 MB、500 MB、1 GB、2 GB、5 GB 五档容量，并显示当前占用及清除入口。
-- 已用 5 个单元测试覆盖默认值、跨实例读取、LRU 命中更新、即时降额清理和超大文件拒收；完整核心测试共 62 项通过。
+- 已用 5 个单元测试覆盖默认值、跨实例读取、LRU 命中更新、即时降额清理和超大文件拒收；完整核心测试见第 1 节（本轮 133 项通过）。
+
+## 10. 多语言适配（i18n）
+
+实现要点：
+
+- 源语言改为英文，新增 App、InfoPlist、Core 三个 String Catalog，覆盖 en、zh-Hans、zh-Hant、ja、ko、es。App Catalog 含 375 条 key，Core Catalog 含 70 条 key。
+- 应用显示名中文为「纳米音乐」/「納米音樂」，其他语言为 NanoMusic；本地网络权限提示已本地化；`CFBundleName` 标记为不需要翻译。
+- 界面文案、错误/状态/Toast、可访问性标签和系统权限提示均已本地化；内置演示曲库、NAS 音乐数据、用户输入的服务端消息保持原文。
+- 日期和时长改用 Locale 感知的 Foundation 格式化；未知歌手/专辑/歌曲/歌单的显示兜底与稳定身份键分离，解析器不再把本地化占位符写入数据。
+- 计数文案在英语和西班牙语中配置 `one`/`other` 复数变体；多参数译文使用位置参数。新增 `Scripts/check_localizations.py` 做完整性和占位符校验。
+
+验证结果：
+
+- 清理 DerivedData 后，Debug 模拟器构建和 Release 真机构建均成功。
+- Core 单元测试：**133 tests, 0 failures**。
+- 文案校验：`python3 Scripts/check_localizations.py --stringsdata-root build/DerivedData` 通过；检查 375 条 App key、70 条 Core key 和 InfoPlist 必需 key，没有编译器提取但未进入 Catalog 的 key；目标语言、占位符类型和参数、复数变体均通过。
+- 构建产物检查：App 包含 en、es、ja、ko、zh-Hans、zh-Hant 六个 `.lproj`，每个语言都有 `InfoPlist.strings`；`en.lproj` 含 `Localizable.stringsdict`（复数变体）而非 `Localizable.strings`（其余英文文案走源 key），`es.lproj` 同时含 strings 和 stringsdict，ja/ko/zh-Hans/zh-Hant 含 `Localizable.strings`。嵌入式 `SynoMusicCore_SynoMusicCore.bundle` 含 zh-Hans、zh-Hant、ja、ko、es 五个 `.lproj`，英文回退到源 key。Release 产物结构一致。
+- 补充验证了嵌套资源包机制：在带六个 `.lproj` 的 macOS App Bundle 中加载 Core 资源包，`-AppleLanguages (ja)` 时 `Bundle.preferredLocalizations` 为 ja，Core 的「Unknown Artist」「Lossless」等返回日文。
+- 未完成项：UI 测试实际执行、六语种模拟器界面截图和布局检查（本机没有 iOS Simulator runtime）。UI 测试目标已通过 `build-for-testing` 编译。

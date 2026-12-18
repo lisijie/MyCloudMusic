@@ -36,23 +36,23 @@ struct WelcomeView: View {
                         .frame(width: 112, height: 112)
                         .shadow(color: AppTheme.accent.opacity(0.28), radius: 24, y: 12)
 
-                    Text("纳米音乐")
+                    Text("NanoMusic")
                         .font(.system(size: 27, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                 }
                 .scaleEffect(appeared ? 1 : 0.92)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("纳米音乐")
+                .accessibilityLabel("NanoMusic")
 
-                Text("把群晖里的音乐，装进口袋")
+                Text("Your Synology music, in your pocket")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.white.opacity(0.62))
                     .padding(.top, 8)
 
                 VStack(alignment: .leading, spacing: 16) {
-                    feature(icon: "music.note.list", title: "完整同步 Audio Station", detail: "歌单、歌手、专辑与喜欢，一处不落")
-                    feature(icon: "waveform.badge.magnifyingglass", title: "直接串流原始音质", detail: "FLAC / ALAC / MP3，从 NAS 到耳朵")
-                    feature(icon: "lock.shield", title: "数据只属于你", detail: "音频不经过第三方服务器")
+                    feature(icon: "music.note.list", title: "Full Sync with Audio Station", detail: "Playlists, artists, albums, and favorites—all in one place")
+                    feature(icon: "waveform.badge.magnifyingglass", title: "Stream original quality directly", detail: "FLAC / ALAC / MP3, from the NAS to your ears")
+                    feature(icon: "lock.shield", title: "Your data belongs to you", detail: "Audio does not pass through third-party servers")
                 }
                 .padding(.top, 34)
                 .padding(.horizontal, 36)
@@ -68,7 +68,7 @@ struct WelcomeView: View {
                             model.showLogin = true
                         }
                     } label: {
-                        Text("连接我的群晖")
+                        Text("Connect to my Synology")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -90,7 +90,7 @@ struct WelcomeView: View {
                             if isStartingDemo {
                                 ProgressView().tint(.white)
                             }
-                            Text("先听听演示")
+                            Text("Try the demo first")
                                 .font(.system(size: 15, weight: .medium))
                         }
                         .foregroundStyle(.white.opacity(0.85))
@@ -101,7 +101,7 @@ struct WelcomeView: View {
                     .buttonStyle(PressableButtonStyle())
                     .disabled(isStartingDemo)
 
-                    Button("稍后再说") {
+                    Button("Maybe later") {
                         model.completeOnboarding()
                     }
                     .font(.system(size: 12))
@@ -122,7 +122,7 @@ struct WelcomeView: View {
         .preferredColorScheme(.dark)
     }
 
-    private func feature(icon: String, title: String, detail: String) -> some View {
+    private func feature(icon: String, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .medium))

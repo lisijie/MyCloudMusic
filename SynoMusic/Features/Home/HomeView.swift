@@ -4,6 +4,7 @@ import SynoMusicCore
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var locale
     @State private var showAllAlbums = false
 
     var body: some View {
@@ -25,7 +26,7 @@ struct HomeView: View {
                     recentSection
                     if !model.recentlyAdded.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            SectionHeader(title: "最近添加", actionTitle: "播放全部", actionIcon: "play.fill") {
+                            SectionHeader(title: "Recently Added", actionTitle: "Play all", actionIcon: "play.fill") {
                                 model.playAll(model.recentlyAdded)
                             }
                             SongList(
@@ -67,7 +68,7 @@ struct HomeView: View {
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(AppTheme.primaryText(scheme))
                     if model.connection.isDemo {
-                        Text("DEMO")
+                        Text(verbatim: "DEMO")
                             .font(.system(size: 8, weight: .heavy))
                             .foregroundStyle(AppTheme.accent)
                             .padding(.horizontal, 5)
@@ -94,7 +95,7 @@ struct HomeView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("搜索")
+                .accessibilityLabel("Search")
                 .accessibilityIdentifier("homeSearch")
 
                 Button {
@@ -119,7 +120,7 @@ struct HomeView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("我的")
+                .accessibilityLabel("My")
             }
         }
     }
@@ -130,15 +131,15 @@ struct HomeView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(AppTheme.accent)
             VStack(alignment: .leading, spacing: 1) {
-                Text("正在体验演示模式")
+                Text("Demo mode active")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
-                Text("原创示例音乐，无需 NAS")
+                Text("Original sample music, no NAS required")
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.secondaryText(scheme))
             }
             Spacer()
-            Button("连接 NAS") {
+            Button("Connect to NAS") {
                 model.showLogin = true
             }
             .font(.system(size: 12, weight: .semibold))
@@ -163,15 +164,15 @@ struct HomeView: View {
         } label: {
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("私人漫游")
+                    Text("Private Mix")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Text("从曲库随机选歌")
+                    Text("Shuffle songs from library")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
-                    Label("随机播放", systemImage: "shuffle")
+                    Label("Shuffle", systemImage: "shuffle")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color(hex: 0x211B1C))
                         .padding(.horizontal, 16)
@@ -233,7 +234,7 @@ struct HomeView: View {
     private var quickActions: some View {
         HStack(spacing: 12) {
             NavigationLink(value: Route.allSongs) {
-                libraryShortcut(icon: "music.note.list", title: "全部歌曲", count: model.songs.count, color: .blue)
+                libraryShortcut(icon: "music.note.list", title: "All songs", count: model.songs.count, color: .blue)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("homeAllSongs")
@@ -241,14 +242,14 @@ struct HomeView: View {
             Button {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .favorites }
             } label: {
-                libraryShortcut(icon: "heart.fill", title: "我喜欢的", count: model.favorites.count, color: AppTheme.accent)
+                libraryShortcut(icon: "heart.fill", title: "My favorites", count: model.favorites.count, color: AppTheme.accent)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("homeFavorites")
         }
     }
 
-    private func libraryShortcut(icon: String, title: String, count: Int, color: Color) -> some View {
+    private func libraryShortcut(icon: String, title: LocalizedStringKey, count: Int, color: Color) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 18, weight: .semibold))
@@ -260,7 +261,7 @@ struct HomeView: View {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryText(scheme))
-                Text("\(count)")
+                Text(verbatim: "\(count)")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
             }
@@ -276,7 +277,7 @@ struct HomeView: View {
 
     private var playlistSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "推荐歌单", actionTitle: "全部") {
+                SectionHeader(title: "Recommended playlists", actionTitle: "All") {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .playlists }
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -298,7 +299,7 @@ struct HomeView: View {
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !model.recentSongs.isEmpty {
-                SectionHeader(title: "最近播放", actionTitle: "播放全部", actionIcon: "play.fill") {
+                SectionHeader(title: "Recently Played", actionTitle: "Play all", actionIcon: "play.fill") {
                     model.playAll(model.recentSongs)
                 }
                 SongList(
@@ -316,9 +317,9 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             if !model.albums.isEmpty {
                 SectionHeader(
-                    title: "专辑推荐",
-                    subtitle: "从整张专辑开始听",
-                    actionTitle: "全部",
+                    title: "Recommended albums",
+                    subtitle: "Play the full album",
+                    actionTitle: "All",
                     action: { showAllAlbums = true },
                     actionAccessibilityIdentifier: "homeAllAlbums"
                 )
@@ -339,7 +340,7 @@ struct HomeView: View {
     private var artistSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !model.popularArtists.isEmpty {
-                SectionHeader(title: "常听歌手", subtitle: "按你的曲库自动整理", actionTitle: "全部") {
+                SectionHeader(title: "Most played artists", subtitle: "Automatically organized based on your library", actionTitle: "All") {
                     withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .artists }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -362,17 +363,17 @@ struct HomeView: View {
             if model.connection.isConnected || model.connection.isDemo {
                 EmptyStateView(
                     icon: "music.note.tv",
-                    title: "音乐库还是空的",
-                    message: "在 Audio Station 中把音乐放入共享文件夹，或点击下方重新同步。",
-                    actionTitle: "重新同步",
+                    title: "Your music library is still empty",
+                    message: "Add music to a shared folder in Audio Station, or tap Resync below.",
+                    actionTitle: "Resync",
                     action: { Task { await model.refresh() } }
                 )
             } else {
                 EmptyStateView(
                     icon: "externaldrive.connected.to.line.below",
-                    title: "未连接你的音乐库",
-                    message: "连接群晖 NAS，即可在这里看到歌曲、歌单和歌手。",
-                    actionTitle: "连接 NAS",
+                    title: "Your music library is not connected",
+                    message: "Connect to your Synology NAS to see songs, playlists, and artists here.",
+                    actionTitle: "Connect to NAS",
                     action: { model.showLogin = true }
                 )
             }
@@ -381,9 +382,12 @@ struct HomeView: View {
     }
 
     private var dateLine: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月d日 EEEE"
-        return formatter.string(from: Date())
+        Date().formatted(
+            .dateTime
+                .weekday(.wide)
+                .month(.abbreviated)
+                .day()
+                .locale(locale)
+        )
     }
 }

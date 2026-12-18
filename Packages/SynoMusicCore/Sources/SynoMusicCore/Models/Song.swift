@@ -71,12 +71,25 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
         self.addedAt = addedAt
     }
 
-    public static let unknownArtistName = "未知歌手"
+    /// Stable identity for songs without artist metadata. Display labels are
+    /// localized separately so grouping never depends on the UI language.
+    public static let unknownArtistKey = "\u{0}unknown-artist"
 
-    public var unknownSafeTitle: String { title.isEmpty ? "未知歌曲" : title }
+    public static var unknownArtistName: String {
+        String(localized: "Unknown Artist", bundle: .module, locale: AppLocalization.locale(for: .module))
+    }
+
+    public var unknownSafeTitle: String {
+        title.isEmpty
+            ? String(localized: "Unknown Song", bundle: .module, locale: AppLocalization.locale(for: .module))
+            : title
+    }
+
     public var unknownSafeAlbum: String {
         let name = album.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "未知专辑" : name
+        return name.isEmpty
+            ? String(localized: "Unknown Album", bundle: .module, locale: AppLocalization.locale(for: .module))
+            : name
     }
 
     /// Some libraries only fill in album_artist. Use it rather than dropping
@@ -90,6 +103,13 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
     public var unknownSafeArtist: String {
         let value = effectiveArtist
         return value.isEmpty ? Self.unknownArtistName : value
+    }
+
+    /// Stable key used for grouping songs by artist. Unlike `unknownSafeArtist`
+    /// this never depends on the current UI language.
+    public var artistKey: String {
+        let value = effectiveArtist
+        return value.isEmpty ? Self.unknownArtistKey : value.lowercased()
     }
 
     public func matchesArtist(named name: String) -> Bool {
@@ -108,13 +128,14 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
 
     /// Stable key shared by songs of the same album.
     public var albumKey: String {
-        Album.key(forName: unknownSafeAlbum)
+        let name = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? Album.unknownKey : Album.key(forName: name)
     }
 
     public var durationText: String { TimeFormatting.duration(duration) }
 
     public var qualityBadge: String? {
-        if bitrate >= 900 { return "无损" }
+        if bitrate >= 900 { return String(localized: "Lossless", bundle: .module, locale: AppLocalization.locale(for: .module)) }
         if bitrate >= 320 { return "HQ" }
         if bitrate > 0 { return "\(bitrate)k" }
         return nil

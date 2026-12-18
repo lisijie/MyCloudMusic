@@ -115,7 +115,7 @@ public enum SynologyJSON {
     /// Extracts `data` from a Synology envelope while validating `success`.
     public static func data(from response: JSONPayload) throws -> JSONPayload {
         guard let dictionary = response.dictionary else {
-            throw SynologyError.malformedResponse("响应不是 JSON 对象")
+            throw SynologyError.malformedResponse(String(localized: "Response is not a JSON object", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         if let success = dictionary["success"] as? Bool, success == false {
             let error = JSONPayload(dictionary["error"] ?? [:])

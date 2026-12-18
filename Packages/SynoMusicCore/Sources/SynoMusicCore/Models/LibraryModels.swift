@@ -1,6 +1,10 @@
 import Foundation
 
 public struct Album: Identifiable, Codable, Hashable, Sendable {
+    /// Stable identity for albums without album metadata. It must not depend
+    /// on the localized display fallback.
+    static let unknownKey = "\u{0}unknown-album"
+
     static func key(forName name: String) -> String {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
@@ -21,8 +25,8 @@ public struct Album: Identifiable, Codable, Hashable, Sendable {
         self.year = year
     }
 
-    public var displayName: String { name.isEmpty ? "未知专辑" : name }
-    public var displayArtist: String { artist.isEmpty ? "未知歌手" : artist }
+    public var displayName: String { name.isEmpty ? String(localized: "Unknown Album", bundle: .module, locale: AppLocalization.locale(for: .module)) : name }
+    public var displayArtist: String { artist.isEmpty ? String(localized: "Unknown Artist", bundle: .module, locale: AppLocalization.locale(for: .module)) : artist }
 }
 
 public struct Artist: Identifiable, Codable, Hashable, Sendable {
@@ -40,7 +44,7 @@ public struct Artist: Identifiable, Codable, Hashable, Sendable {
         self.coverSongID = coverSongID
     }
 
-    public var displayName: String { name.isEmpty ? "未知歌手" : name }
+    public var displayName: String { name.isEmpty ? String(localized: "Unknown Artist", bundle: .module, locale: AppLocalization.locale(for: .module)) : name }
     /// Sort key that groups names under their first Latin letter. Chinese names
     /// are transliterated to pinyin so they do not all collapse into "#".
     public var sectionKey: String {
@@ -88,7 +92,7 @@ public struct Playlist: Identifiable, Codable, Hashable, Sendable {
 
     public var isFavorites: Bool { kind == .favorites }
     public var isLocal: Bool { kind == .local }
-    public var displayName: String { name.isEmpty ? "未命名歌单" : name }
+    public var displayName: String { name.isEmpty ? String(localized: "Untitled Playlist", bundle: .module, locale: AppLocalization.locale(for: .module)) : name }
 }
 
 public struct SongPage: Sendable {
@@ -231,7 +235,7 @@ public enum LibraryIndex {
         var buckets: [String: [Song]] = [:]
         for song in songs {
             let display = song.unknownSafeArtist
-            let key = display.lowercased()
+            let key = song.artistKey
             if buckets[key] == nil {
                 order.append(key)
                 displayNames[key] = display
@@ -242,7 +246,7 @@ public enum LibraryIndex {
             guard let bucket = buckets[key], let display = displayNames[key] else { return nil }
             let albums = Set(bucket.map(\.albumKey))
             return Artist(
-                id: display,
+                id: key == Song.unknownArtistKey ? key : display,
                 name: display,
                 songCount: bucket.count,
                 albumCount: albums.count,

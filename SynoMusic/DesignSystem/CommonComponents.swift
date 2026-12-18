@@ -3,9 +3,9 @@ import SynoMusicCore
 import UIKit
 
 struct SectionHeader: View {
-    let title: String
-    var subtitle: String?
-    var actionTitle: String?
+    let title: LocalizedStringKey
+    var subtitle: LocalizedStringKey?
+    var actionTitle: LocalizedStringKey?
     /// Glyph shown after the action title; the default is a chevron.
     var actionIcon: String?
     var action: (() -> Void)?
@@ -37,14 +37,14 @@ struct SectionHeader: View {
                     .foregroundStyle(AppTheme.secondaryText(scheme))
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier(actionAccessibilityIdentifier ?? actionTitle)
+                .accessibilityIdentifier(actionAccessibilityIdentifier ?? "")
             }
         }
     }
 }
 
 struct SearchEntryButton: View {
-    var placeholder: String = "搜索音乐、歌手、歌单"
+    var placeholder: LocalizedStringKey = "Search music, artists, playlists"
     var action: () -> Void
     @Environment(\.colorScheme) private var scheme
 
@@ -69,7 +69,7 @@ struct SearchEntryButton: View {
 
 struct InlineSearchField: View {
     @Binding var text: String
-    var placeholder: String = "搜索"
+    var placeholder: LocalizedStringKey = "Search"
     var onSubmit: (() -> Void)?
 
     @Environment(\.colorScheme) private var scheme
@@ -108,9 +108,9 @@ struct InlineSearchField: View {
 
 struct EmptyStateView: View {
     let icon: String
-    let title: String
-    var message: String?
-    var actionTitle: String?
+    let title: LocalizedStringKey
+    var message: LocalizedStringKey?
+    var actionTitle: LocalizedStringKey?
     var action: (() -> Void)?
 
     @Environment(\.colorScheme) private var scheme
@@ -161,7 +161,7 @@ struct SyncBanner: View {
                 ProgressView()
                     .tint(AppTheme.accent)
                     .scaleEffect(0.8)
-                Text(model.syncProgress.isEmpty ? "正在同步音乐库…" : model.syncProgress)
+                Text(model.syncProgress.isEmpty ? String(localized: "Syncing music library…") : model.syncProgress)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryText(scheme))
                     .lineLimit(1)
@@ -181,7 +181,7 @@ struct SyncBanner: View {
                     .foregroundStyle(AppTheme.secondaryText(scheme))
                     .lineLimit(2)
                 Spacer(minLength: 0)
-                Button("重试") {
+                Button("Retry") {
                     Task { await model.refresh() }
                 }
                 .font(.system(size: 12, weight: .semibold))
@@ -212,24 +212,8 @@ struct TagChip: View {
     }
 }
 
-struct CountLabel: View {
-    let count: Int
-    var suffix: String = "首"
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "music.note")
-                .font(.system(size: 9, weight: .bold))
-            Text("\(count)\(suffix)")
-                .font(.system(size: 10, weight: .medium))
-        }
-        .foregroundStyle(AppTheme.secondaryText(scheme))
-    }
-}
-
 struct PlayAllButton: View {
-    var title: String = "播放全部"
+    var title: LocalizedStringKey = "Play all"
     var action: () -> Void
 
     var body: some View {
@@ -295,8 +279,8 @@ struct EqualizerBars: View {
 }
 
 struct PageTitle: View {
-    let title: String
-    var subtitle: String?
+    let title: LocalizedStringKey
+    var subtitle: LocalizedStringKey?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {

@@ -134,11 +134,11 @@ public enum ConnectionState: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .unconfigured: return "未连接"
-        case .connecting: return "连接中…"
-        case .connected(let nickname, _): return nickname ?? "已连接"
-        case .demo: return "演示模式"
-        case .failed: return "连接失败"
+        case .unconfigured: return String(localized: "Not Connected", bundle: .module, locale: AppLocalization.locale(for: .module))
+        case .connecting: return String(localized: "Connecting…", bundle: .module, locale: AppLocalization.locale(for: .module))
+        case .connected(let nickname, _): return nickname ?? String(localized: "Connected", bundle: .module, locale: AppLocalization.locale(for: .module))
+        case .demo: return String(localized: "Demo mode", bundle: .module, locale: AppLocalization.locale(for: .module))
+        case .failed: return String(localized: "Connection failed", bundle: .module, locale: AppLocalization.locale(for: .module))
         }
     }
 }

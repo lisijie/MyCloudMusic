@@ -49,10 +49,10 @@ struct AllAlbumsView: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(model.albums.count) 张专辑")
+                        Text("\(model.albums.count) albums")
                             .font(.system(size: 21, weight: .bold))
                             .foregroundStyle(AppTheme.primaryText(scheme))
-                        Text("按专辑整理的全部音乐")
+                        Text("All music organized by album")
                             .font(.system(size: 11))
                             .foregroundStyle(AppTheme.tertiaryText(scheme))
                     }
@@ -66,16 +66,16 @@ struct AllAlbumsView: View {
                 }
 
                 if model.albums.count > 6 {
-                    InlineSearchField(text: $query, placeholder: "搜索专辑或歌手")
+                    InlineSearchField(text: $query, placeholder: "Search albums or artists")
                 }
 
                 if albums.isEmpty {
                     EmptyStateView(
                         icon: query.isEmpty ? "rectangle.stack" : "magnifyingglass",
-                        title: query.isEmpty ? "还没有专辑" : "没有找到相关专辑",
+                        title: query.isEmpty ? "No albums yet" : "No related albums found",
                         message: query.isEmpty
-                            ? "连接 NAS 并同步音乐后，专辑会出现在这里。"
-                            : "换个关键词试试。"
+                            ? "After you connect to NAS and sync your music, albums will appear here."
+                            : "Try a different keyword."
                     )
                     .padding(.top, 20)
                 } else {
@@ -98,7 +98,7 @@ struct AllAlbumsView: View {
         }
         .scrollIndicators(.hidden)
         .background(AppTheme.background(scheme).ignoresSafeArea())
-        .navigationTitle("所有专辑")
+        .navigationTitle("All Albums")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -128,7 +128,7 @@ private struct AllAlbumTile: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText(scheme))
                 .lineLimit(1)
-            Text("\(album.displayArtist) · \(album.songCount) 首")
+            Text("\(album.displayArtist) · \(album.songCount) songs")
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
                 .lineLimit(1)
@@ -143,8 +143,8 @@ struct SmartSongCollectionView: View {
     let icon: String
     let colors: [Color]
     let songs: [Song]
-    let emptyTitle: String
-    let emptyMessage: String
+    let emptyTitle: LocalizedStringKey
+    let emptyMessage: LocalizedStringKey
 
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -169,14 +169,14 @@ struct SmartSongCollectionView: View {
                 }
 
                 if songs.count > 8 {
-                    InlineSearchField(text: $query, placeholder: "在\(title)中搜索")
+                    InlineSearchField(text: $query, placeholder: "Search in \(title)")
                 }
 
                 if displaySongs.isEmpty {
                     EmptyStateView(
                         icon: query.isEmpty ? icon : "magnifyingglass",
-                        title: query.isEmpty ? emptyTitle : "没有找到相关歌曲",
-                        message: query.isEmpty ? emptyMessage : "换个关键词试试。"
+                        title: query.isEmpty ? emptyTitle : "No related songs found",
+                        message: query.isEmpty ? emptyMessage : "Try a different keyword."
                     )
                     .padding(.top, 8)
                 } else {
@@ -218,7 +218,7 @@ struct SmartSongCollectionView: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text("\(subtitle) · \(songs.count) 首 · \(TimeFormatting.totalDuration(songs.totalDuration))")
+                Text("\(subtitle) · \(songs.count) songs · \(TimeFormatting.totalDuration(songs.totalDuration))")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)
@@ -279,7 +279,7 @@ struct PlaylistDetailView: View {
                 if !didLoad {
                     HStack(spacing: 8) {
                         ProgressView().tint(AppTheme.accent)
-                        Text("正在加载歌单…")
+                        Text("Loading playlists…")
                             .font(.system(size: 12))
                             .foregroundStyle(AppTheme.secondaryText(scheme))
                     }
@@ -288,13 +288,13 @@ struct PlaylistDetailView: View {
                 } else if displaySongs.isEmpty {
                     EmptyStateView(
                         icon: "music.note.list",
-                        title: "歌单里还没有歌曲",
+                        title: "This playlist has no songs yet",
                         message: playlist.isFavorites
-                            ? "从歌曲菜单或播放页添加喜欢，把心动旋律收进这里。"
+                            ? "Add favorites from a song menu or the player to collect the songs you love here."
                             : isLocal
-                                ? "从曲库挑选一些歌曲，组成属于你的播放顺序。"
-                                : "在群晖 Audio Station 中为这个歌单添加歌曲后，重新进入即可看到。",
-                        actionTitle: isLocal ? "添加歌曲" : nil,
+                                ? "Select some songs from your library to build your own playback order."
+                                : "After you add songs to this playlist in Synology Audio Station, re-enter it to see them.",
+                        actionTitle: isLocal ? "Add Songs" : nil,
                         action: isLocal ? { isAddingTracks = true } : nil
                     )
                 } else {
@@ -306,7 +306,7 @@ struct PlaylistDetailView: View {
         }
         .scrollIndicators(.hidden)
         .background(DetailBackdrop(seed: StableHash.seed(currentPlaylist.displayName)))
-        .navigationTitle("")
+        .navigationTitle(Text(verbatim: ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task(id: model.library.syncedAt) {
@@ -319,33 +319,33 @@ struct PlaylistDetailView: View {
             AddTracksSheet(playlist: currentPlaylist)
                 .environment(model)
         }
-        .alert("重命名歌单", isPresented: $isRenaming) {
-            TextField("歌单名称", text: $renameText)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
+        .alert("Rename playlist", isPresented: $isRenaming) {
+            TextField("Playlist Name", text: $renameText)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
                 let name = renameText
                 Task { await model.renamePlaylist(currentPlaylist, to: name) }
             }
         } message: {
-            Text("新的名称只会保存在这台设备。")
+            Text("The new name is only saved on this device.")
         }
         .confirmationDialog(
-            "删除「\(currentPlaylist.displayName)」？",
+            "Delete “\(currentPlaylist.displayName)”?",
             isPresented: $isConfirmingDelete,
             titleVisibility: .visible
         ) {
-            Button("删除歌单", role: .destructive) {
+            Button("Delete playlist", role: .destructive) {
                 Task {
                     if await model.deletePlaylist(currentPlaylist) {
                         dismiss()
                     }
                 }
             }
-            Button("取消", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(model.connection.isDemo
-                ? "只会删除演示歌单，歌曲不会受影响。"
-                : "有写入权限时，删除会同步到群晖；无权限时仅删除本机副本。歌曲文件不会受影响。")
+                ? "Only the demo playlist will be deleted; songs will not be affected."
+                : "When you have write permission, deletions sync to Synology; without permission, only the on-device copy is deleted. Song files are not affected.")
         }
     }
 
@@ -378,7 +378,7 @@ struct PlaylistDetailView: View {
                         .padding(.vertical, 2)
                         .background(AppTheme.elevated(scheme))
                         .clipShape(Capsule())
-                    Text("\(displaySongs.count) 首")
+                    Text("\(displaySongs.count) songs")
                         .font(.system(size: 11))
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                 }
@@ -391,10 +391,10 @@ struct PlaylistDetailView: View {
         .padding(.top, 8)
     }
 
-    private var playlistLabel: String {
-        if playlist.isFavorites { return "本机收藏" }
-        if isLocal { return "本地歌单" }
-        return currentPlaylist.kind == .smart ? "智能歌单" : "群晖歌单"
+    private var playlistLabel: LocalizedStringKey {
+        if playlist.isFavorites { return "On-device Favorites" }
+        if isLocal { return "Local Playlists" }
+        return currentPlaylist.kind == .smart ? "Smart Playlist" : "Synology Playlists"
     }
 
     private var actions: some View {
@@ -419,7 +419,7 @@ struct PlaylistDetailView: View {
                         .clipShape(Circle())
                 }
                 .buttonStyle(PressableButtonStyle())
-                .accessibilityLabel("添加歌曲")
+                .accessibilityLabel("Add Songs")
                 .accessibilityIdentifier("addPlaylistTracks")
             }
             Spacer()
@@ -427,7 +427,7 @@ struct PlaylistDetailView: View {
                 Button {
                     model.playAll(playableSongs, shuffled: true)
                 } label: {
-                    Label("随机播放", systemImage: "shuffle")
+                    Label("Shuffle", systemImage: "shuffle")
                 }
                 .disabled(playableSongs.isEmpty)
                 if isLocal {
@@ -435,18 +435,18 @@ struct PlaylistDetailView: View {
                     Button {
                         isAddingTracks = true
                     } label: {
-                        Label("添加歌曲", systemImage: "plus")
+                        Label("Add Songs", systemImage: "plus")
                     }
                     Button {
                         renameText = currentPlaylist.displayName
                         isRenaming = true
                     } label: {
-                        Label("重命名", systemImage: "pencil")
+                        Label("Rename", systemImage: "pencil")
                     }
                     Button(role: .destructive) {
                         isConfirmingDelete = true
                     } label: {
-                        Label("删除歌单", systemImage: "trash")
+                        Label("Delete playlist", systemImage: "trash")
                     }
                 }
             } label: {
@@ -506,14 +506,14 @@ private struct AddTracksSheet: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    InlineSearchField(text: $query, placeholder: "搜索歌曲、歌手或专辑")
+                    InlineSearchField(text: $query, placeholder: "Search songs, artists, or albums")
                         .padding(.bottom, 10)
 
                     if results.isEmpty {
                         EmptyStateView(
                             icon: "magnifyingglass",
-                            title: "没有找到歌曲",
-                            message: "换个关键词试试。"
+                            title: "No songs found",
+                            message: "Try a different keyword."
                         )
                     } else {
                         SongList(
@@ -533,11 +533,11 @@ private struct AddTracksSheet: View {
             }
             .scrollIndicators(.hidden)
             .background(AppTheme.background(scheme).ignoresSafeArea())
-            .navigationTitle("添加歌曲")
+            .navigationTitle("Add Songs")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button("Done") { dismiss() }
                 }
             }
         }
@@ -562,7 +562,7 @@ private struct AddTracksSheet: View {
             }
             .buttonStyle(.plain)
             .disabled(isAdded)
-            .accessibilityLabel(isAdded ? "已在歌单中" : "添加到歌单")
+            .accessibilityLabel(isAdded ? "Already in Playlist" : "Add to Playlist")
             .accessibilityIdentifier("addPlaylistSong-\(song.id)")
         )
     }

@@ -14,13 +14,33 @@ public enum TimeFormatting {
         return String(format: "%d:%02d", minutes, secs)
     }
 
-    public static func totalDuration(_ seconds: TimeInterval) -> String {
-        guard seconds.isFinite, seconds > 0 else { return "0 分钟" }
-        let minutes = Int(seconds / 60)
-        if minutes >= 60 {
-            return "\(minutes / 60) 小时 \(minutes % 60) 分钟"
+    public static func totalDuration(
+        _ seconds: TimeInterval,
+        locale: Locale? = nil
+    ) -> String {
+        let locale = locale ?? AppLocalization.locale(for: .module)
+        guard seconds.isFinite, seconds > 0 else {
+            var style = Duration.UnitsFormatStyle(
+                allowedUnits: [.minutes],
+                width: .wide,
+                maximumUnitCount: 1,
+                zeroValueUnits: .show(length: 1),
+                fractionalPart: .hide(rounded: .down)
+            )
+            style.locale = locale
+            return Duration.seconds(0).formatted(style)
         }
-        return "\(max(minutes, 1)) 分钟"
+
+        let minutes = max(1, Int(seconds / 60))
+        var style = Duration.UnitsFormatStyle(
+            allowedUnits: minutes >= 60 ? [.hours, .minutes] : [.minutes],
+            width: .wide,
+            maximumUnitCount: 2,
+            zeroValueUnits: .hide,
+            fractionalPart: .hide(rounded: .down)
+        )
+        style.locale = locale
+        return Duration.seconds(minutes * 60).formatted(style)
     }
 }
 
@@ -41,24 +61,36 @@ public enum ByteFormatting {
 public enum DateFormatting {
     private static let calendar = Calendar(identifier: .gregorian)
 
-    public static func relativeDay(_ date: Date, now: Date = Date()) -> String {
-        if calendar.isDateInToday(date) { return "今天" }
-        if calendar.isDateInYesterday(date) { return "昨天" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月d日"
-        return formatter.string(from: date)
+    public static func relativeDay(
+        _ date: Date,
+        now: Date = Date(),
+        locale: Locale? = nil
+    ) -> String {
+        let locale = locale ?? AppLocalization.locale(for: .module)
+        if calendar.isDateInToday(date) {
+            return String(localized: "Today", bundle: .module, locale: locale)
+        }
+        if calendar.isDateInYesterday(date) {
+            return String(localized: "Yesterday", bundle: .module, locale: locale)
+        }
+        return date.formatted(Date.FormatStyle(locale: locale).month(.abbreviated).day())
     }
 
-    public static func greeting(now: Date = Date()) -> String {
+    public static func greeting(
+        now: Date = Date(),
+        locale: Locale? = nil
+    ) -> String {
+        let locale = locale ?? AppLocalization.locale(for: .module)
         let hour = calendar.component(.hour, from: now)
         switch hour {
-        case 5..<9: return "早上好"
-        case 9..<12: return "上午好"
-        case 12..<14: return "中午好"
-        case 14..<18: return "下午好"
-        case 18..<23: return "晚上好"
-        default: return "夜深了"
+        case 5..<12:
+            return String(localized: "Good morning", bundle: .module, locale: locale)
+        case 12..<18:
+            return String(localized: "Good afternoon", bundle: .module, locale: locale)
+        case 18..<23:
+            return String(localized: "Good evening", bundle: .module, locale: locale)
+        default:
+            return String(localized: "It's late", bundle: .module, locale: locale)
         }
     }
 }

@@ -31,6 +31,7 @@
 - **本地 SQLite 数据库**：喜欢、最近播放、曲库、歌单和歌单歌曲缓存统一存入 `music.sqlite3`；喜欢/最近按 live/demo 分开，升级时自动迁移旧 JSON 数据。
 - **演示模式**：没有 NAS 也能完整体验。内置原创示例曲库，并用本地实时合成的音频真实播放。
 - **深色模式**、iPhone 小屏适配、系统钥匙串保存密码。
+- **多语言**：自动跟随系统语言，支持英语、简体中文、繁体中文、日语、韩语和西班牙语；系统没有匹配语言时回退英语。
 
 ## 本次更新
 
@@ -39,6 +40,12 @@
 - **歌手识别修正**：优先读取 Audio Station 的 `additional.song_tag.artist`，不再被顶层摘要字段误导；缺少 track artist 时回退到 `album_artist`；大小写/空白差异会合并；完全没有艺人的歌曲归入「未知歌手」。连接 NAS 后重新同步即可生效（「我的 → 立即同步」）。
 - **锁屏控制顺序**：只启用「上一曲 / 播放暂停 / 下一曲」和进度拖动，移除了会插进按钮中间的 ±15 秒跳过命令。
 - **黑胶唱片播放器**：唱片以 20 秒一圈旋转，暂停时停在当前角度；歌曲封面（若有内嵌封面则显示内嵌图）位于唱片中央。
+
+## 多语言
+
+界面自动跟随 iOS 系统语言，支持 English、简体中文、繁體中文、日本語、한국어、Español；系统偏好语言都不在支持列表时回退英语。App 内没有独立语言开关，可在系统「设置 → App → 语言」中单独调整，切换后 iOS 会重新载入界面。
+
+应用显示名在中文环境为「纳米音乐」，其他语言为 NanoMusic。内置示例曲库、NAS 音乐数据、用户输入的歌单名和服务端返回的错误消息保持原文；界面文案、错误提示、权限提示、日期/时长格式和可访问性标签按语言本地化。实现方式、术语表和新增翻译的流程见 [多语言说明](docs/localization.md)。
 
 ## 截图
 
@@ -111,7 +118,9 @@ cd Packages/SynoMusicCore
 swift test
 ```
 
-当前 **62 个单元测试**全部通过，覆盖 API 解析、请求编码、播放队列、音频缓存 LRU、LRC/在线歌词匹配与持久化缓存、本地歌单、QuickConnect 与演示音频。
+需要 Xcode 提供的 XCTest；如果 `xcode-select` 当前指向 CommandLineTools，请先切换到 Xcode，或在命令前设置 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`。
+
+当前 **133 个单元测试**全部通过，覆盖 API 解析、请求编码、播放队列、音频缓存 LRU、LRC/在线歌词匹配与持久化缓存、本地歌单、QuickConnect、演示音频，以及语言解析与回退、日期/时长格式化和未知内容的本地化显示。
 
 ### iOS App 构建（模拟器、免签名）
 
@@ -129,7 +138,17 @@ xcodebuild -project SynoMusic.xcodeproj -scheme SynoMusic \
   test
 ```
 
-当前 **4 个 UI 测试**全部通过：完整浏览/搜索/播放/歌词/队列流程、自建歌单加歌、喜欢页、首次启动欢迎与登录流程。
+UI 测试覆盖完整浏览/搜索/播放/歌词/队列流程、自建歌单加歌、喜欢页、首次启动欢迎与登录流程，以及六种语言与英语回退的冒烟检查（`testSupportedLanguagesAndEnglishFallback`）。除语言矩阵用例外，测试固定使用英文界面以保证断言稳定；运行前需要安装对应的 iOS Simulator runtime。
+
+### 多语言文案校验
+
+```bash
+python3 Scripts/check_localizations.py
+# 若刚完成带 SWIFT_EMIT_LOC_STRINGS=YES 的构建，同时核对编译器提取出的 key：
+python3 Scripts/check_localizations.py --stringsdata-root build/DerivedData
+```
+
+脚本会检查三个 String Catalog 的目标语言覆盖、占位符类型与参数、复数变体，以及源 key 是否残留中文。
 
 ### 网络层端到端验证（无需真实 NAS）
 
@@ -164,14 +183,14 @@ SynoMusic/                     iOS App（SwiftUI）
 │   ├── Settings/              我的、NAS 登录、关于
 │   └── Onboarding/            欢迎页
 ├── Services/                  NowPlaying / 锁屏、封面缓存
-└── Resources/                 Asset Catalog、App Icon
+└── Resources/                 Asset Catalog、App Icon、String Catalogs
 
 Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 ├── Models/                    Song / Album / Artist / Playlist / 队列 / LRC
 ├── API/                       SynologyClient、Audio Station 服务与容错解析
 ├── Playback/                  PlayerEngine（AVPlayer + 音频会话）、AudioCache（LRU 音频缓存）
 ├── Store/                     SQLite 音乐库数据库、钥匙串凭据
-└── Support/                   演示内容、WAV 合成、格式化工具
+└── Support/                   演示内容、WAV 合成、格式化工具、语言与 Locale 解析
 ```
 
 - **UI**：SwiftUI + Observation（`@Observable` / `@Environment`）。
@@ -180,6 +199,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - **持久化**：SQLite 数据库（Application Support/SynoMusic/music.sqlite3）保存曲库、歌单、歌单歌曲缓存、喜欢和最近播放；喜欢/最近按 `live` / `demo` 作用域隔离；密码存入系统钥匙串。
 - **音频缓存**：`Library/Caches/SynoMusic/AudioCache` 保存已解析的远端音频和歌曲元数据。播放时更新 LRU 访问时间，总量不超过设置值。缓存目录不参与 iCloud 备份，系统也可在空间紧张时回收。
 - **封面**：自定义 `CoverImageCache`（内存 + URLCache）；无封面时根据歌曲信息生成渐变封面。
+- **多语言**：String Catalog 的源语言是英语，六种语言由系统自动选择；Core 资源包也有独立 Catalog，界面语言改变时日期、数字和错误信息使用同一 Locale。详见 [多语言说明](docs/localization.md)。
 - **歌词**：Audio Station `getlyrics` 优先；缺词时可选查询 LRCLIB，按标题、歌手、专辑与时长匹配，偏好同步 LRC，并缓存到 `Application Support/SynoMusic/online-lyrics-cache.json`。解析器支持多时间戳、offset 与纯文本歌词。
 
 ### 群晖接口
@@ -224,6 +244,8 @@ DSM 登录、曲库、歌单、媒体和 QuickConnect 的请求参数与返回�
 - `Packages/SynoMusicCore`：核心逻辑 Swift Package
 - `SynoMusicUITests`：XCUITest
 - `Scripts/mock_nas.py`：Audio Station 协议 mock
+- `Scripts/check_localizations.py`：String Catalog 与提取 key 的校验脚本
+- `docs/localization.md`：多语言实现、术语与新增翻译说明
 - `docs/verification.md`：构建、测试、SQLite 与探针的实际结果
 - `docs/SCREENSHOTS.md`：完整截图图集
 

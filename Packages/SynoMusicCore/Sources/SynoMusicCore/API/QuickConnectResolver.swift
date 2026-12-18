@@ -173,7 +173,7 @@ enum QuickConnectResolver {
         }
 
         throw SynologyError.transport(
-            "QuickConnect 已找到 NAS，但当前网络无法建立直连或中继。请确认 NAS 在线且 QuickConnect 已启用"
+            String(localized: "QuickConnect found the NAS, but the current network cannot establish a direct connection or a relay. Make sure the NAS is online and QuickConnect is enabled", bundle: .module, locale: AppLocalization.locale(for: .module))
         )
     }
 
@@ -182,7 +182,7 @@ enum QuickConnectResolver {
     static func normalizedID(_ raw: String) throws -> String {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
-            throw SynologyError.invalidConfiguration("请输入 QuickConnect ID")
+            throw SynologyError.invalidConfiguration(String(localized: "Enter your QuickConnect ID.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         if value.contains("://"), let url = URL(string: value), let host = url.host {
@@ -201,7 +201,7 @@ enum QuickConnectResolver {
               value.unicodeScalars.allSatisfy({ allowed.contains($0) }),
               value.count <= 64 else {
             throw SynologyError.invalidConfiguration(
-                "QuickConnect ID 格式不正确，请输入 DSM 控制面板中显示的 ID"
+                String(localized: "Invalid QuickConnect ID format. Enter the ID shown in the DSM control panel.", bundle: .module, locale: AppLocalization.locale(for: .module))
             )
         }
         return value
@@ -376,7 +376,7 @@ enum QuickConnectResolver {
                 if !usable.isEmpty {
                     if usable.allSatisfy({ ($0.errno ?? 0) != 0 }) {
                         throw SynologyError.invalidConfiguration(
-                            "QuickConnect ID 无效，或 NAS 当前不在线"
+                            String(localized: "The QuickConnect ID is invalid, or the NAS is currently offline", bundle: .module, locale: AppLocalization.locale(for: .module))
                         )
                     }
                     return usable
@@ -385,11 +385,11 @@ enum QuickConnectResolver {
                 if !errorCodes.isEmpty {
                     if errorCodes.contains(4) {
                         throw SynologyError.invalidConfiguration(
-                            "找不到该 QuickConnect ID，请检查 DSM 控制面板中的 ID"
+                            String(localized: "QuickConnect ID not found. Check the ID in the DSM Control Panel.", bundle: .module, locale: AppLocalization.locale(for: .module))
                         )
                     }
                     throw SynologyError.invalidConfiguration(
-                        "QuickConnect ID 无效，或 NAS 当前不在线"
+                        String(localized: "The QuickConnect ID is invalid, or the NAS is currently offline", bundle: .module, locale: AppLocalization.locale(for: .module))
                     )
                 }
 
@@ -407,7 +407,7 @@ enum QuickConnectResolver {
         if let lastError = lastError as? SynologyError {
             throw lastError
         }
-        throw SynologyError.invalidConfiguration("QuickConnect ID 无效，或 NAS 当前不在线")
+        throw SynologyError.invalidConfiguration(String(localized: "The QuickConnect ID is invalid, or the NAS is currently offline", bundle: .module, locale: AppLocalization.locale(for: .module)))
     }
 
     private static func requestTunnels(
@@ -425,7 +425,7 @@ enum QuickConnectResolver {
             }
         }
         guard !controlHosts.isEmpty else {
-            throw SynologyError.transport("QuickConnect 未返回中继控制服务器")
+            throw SynologyError.transport(String(localized: "QuickConnect did not return a relay control server", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         var tunnelEntries: [Entry] = []
@@ -466,7 +466,7 @@ enum QuickConnectResolver {
         }
 
         guard !tunnelEntries.isEmpty else {
-            throw SynologyError.transport("QuickConnect 中继服务暂时不可用")
+            throw SynologyError.transport(String(localized: "The QuickConnect relay service is temporarily unavailable", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         return tunnelEntries
     }
@@ -510,7 +510,7 @@ enum QuickConnectResolver {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                throw SynologyError.malformedResponse("QuickConnect 返回了无效响应")
+                throw SynologyError.malformedResponse(String(localized: "QuickConnect returned an invalid response", bundle: .module, locale: AppLocalization.locale(for: .module)))
             }
             guard (200...299).contains(http.statusCode) else {
                 throw SynologyError.http(status: http.statusCode)
@@ -521,7 +521,7 @@ enum QuickConnectResolver {
         } catch let error as URLError where error.code == .cancelled {
             throw SynologyError.cancelled
         } catch {
-            throw SynologyError.transport("QuickConnect：\(error.localizedDescription)")
+            throw SynologyError.transport(String(localized: "QuickConnect: \(error.localizedDescription)", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
     }
 

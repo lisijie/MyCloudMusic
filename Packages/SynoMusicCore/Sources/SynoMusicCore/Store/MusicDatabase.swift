@@ -15,10 +15,10 @@ public enum MusicDatabaseError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .open(let message): return "无法打开本地 SQLite 数据库：\(message)"
-        case .statement(let message): return "SQLite 语句错误：\(message)"
-        case .step(let message): return "SQLite 执行错误：\(message)"
-        case .filesystem(let message): return "本地存储错误：\(message)"
+        case .open(let message): return String(localized: "Unable to open the local SQLite database: \(message)", bundle: .module, locale: AppLocalization.locale(for: .module))
+        case .statement(let message): return String(localized: "SQLite statement error: \(message)", bundle: .module, locale: AppLocalization.locale(for: .module))
+        case .step(let message): return String(localized: "SQLite execution error: \(message)", bundle: .module, locale: AppLocalization.locale(for: .module))
+        case .filesystem(let message): return String(localized: "Local storage error: \(message)", bundle: .module, locale: AppLocalization.locale(for: .module))
         case .notFound(let message): return message
         }
     }
@@ -34,7 +34,7 @@ private final class SQLiteConnection {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         let result = sqlite3_open_v2(path, &database, flags, nil)
         guard result == SQLITE_OK, let database else {
-            let message = database.map { String(cString: sqlite3_errmsg($0)) } ?? "SQLite 初始化失败"
+            let message = database.map { String(cString: sqlite3_errmsg($0)) } ?? String(localized: "SQLite initialization failed", bundle: .module, locale: AppLocalization.locale(for: .module))
             sqlite3_close_v2(database)
             throw MusicDatabaseError.open(message)
         }
@@ -184,7 +184,7 @@ public actor MusicDatabase {
         do {
             return try MusicDatabase(path: ":memory:", databaseURL: nil)
         } catch {
-            fatalError("SQLite 不可用：\(error.localizedDescription)")
+            fatalError(String(localized: "SQLite unavailable: \(error.localizedDescription)", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
     }
 
@@ -595,7 +595,7 @@ public actor MusicDatabase {
     ) throws -> Playlist {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else {
-            throw MusicDatabaseError.notFound("歌单名称不能为空")
+            throw MusicDatabaseError.notFound(String(localized: "Playlist name cannot be empty", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         let now = Date()
@@ -641,10 +641,10 @@ public actor MusicDatabase {
     public func renameLocalPlaylist(id: String, name: String, scope: LibraryScope) throws {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else {
-            throw MusicDatabaseError.notFound("歌单名称不能为空")
+            throw MusicDatabaseError.notFound(String(localized: "Playlist name cannot be empty", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         guard try localPlaylistExists(id: id, scope: scope) else {
-            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+            throw MusicDatabaseError.notFound(String(localized: "The playlist does not exist or has been deleted.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         let statement = try SQLiteStatement(database: connection.handle, sql: """
@@ -661,7 +661,7 @@ public actor MusicDatabase {
 
     public func deleteLocalPlaylist(id: String, scope: LibraryScope) throws {
         guard try localPlaylistExists(id: id, scope: scope) else {
-            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+            throw MusicDatabaseError.notFound(String(localized: "The playlist does not exist or has been deleted.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         try transaction {
@@ -691,7 +691,7 @@ public actor MusicDatabase {
         scope: LibraryScope
     ) throws -> Bool {
         guard try localPlaylistExists(id: playlistID, scope: scope) else {
-            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+            throw MusicDatabaseError.notFound(String(localized: "The playlist does not exist or has been deleted.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         let existing = try SQLiteStatement(database: connection.handle, sql: """
@@ -735,7 +735,7 @@ public actor MusicDatabase {
         scope: LibraryScope
     ) throws -> Bool {
         guard try localPlaylistExists(id: playlistID, scope: scope) else {
-            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+            throw MusicDatabaseError.notFound(String(localized: "The playlist does not exist or has been deleted.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
 
         let existing = try SQLiteStatement(database: connection.handle, sql: """
@@ -764,7 +764,7 @@ public actor MusicDatabase {
 
     public func localPlaylistSongs(playlistID: String, scope: LibraryScope) throws -> [Song] {
         guard try localPlaylistExists(id: playlistID, scope: scope) else {
-            throw MusicDatabaseError.notFound("歌单不存在或已被删除")
+            throw MusicDatabaseError.notFound(String(localized: "The playlist does not exist or has been deleted.", bundle: .module, locale: AppLocalization.locale(for: .module)))
         }
         let statement = try SQLiteStatement(database: connection.handle, sql: """
             SELECT \(Self.songColumns)

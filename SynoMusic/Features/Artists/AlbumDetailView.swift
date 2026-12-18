@@ -30,7 +30,7 @@ struct AlbumDetailView: View {
         }
         .scrollIndicators(.hidden)
         .background(DetailBackdrop(seed: StableHash.seed(album.name + album.artist)))
-        .navigationTitle("")
+        .navigationTitle(Text(verbatim: ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
@@ -39,16 +39,16 @@ struct AlbumDetailView: View {
                     playlistName = album.displayName
                     showingPlaylistCreator = true
                 } label: {
-                    Label("创建为歌单", systemImage: "text.badge.plus")
+                    Label("Create as playlist", systemImage: "text.badge.plus")
                 }
                 .disabled(songs.isEmpty || isCreatingPlaylist)
                 .accessibilityIdentifier("createPlaylistFromAlbum")
             }
         }
-        .alert("将专辑创建为歌单", isPresented: $showingPlaylistCreator) {
-            TextField("歌单名称", text: $playlistName)
-            Button("取消", role: .cancel) {}
-            Button("创建") {
+        .alert("Create Playlist from Album", isPresented: $showingPlaylistCreator) {
+            TextField("Playlist Name", text: $playlistName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") {
                 let name = playlistName
                 let albumSongs = songs
                 isCreatingPlaylist = true
@@ -59,7 +59,7 @@ struct AlbumDetailView: View {
             }
             .disabled(playlistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("按专辑顺序加入全部 \(songs.count) 首歌曲。")
+            Text("Add all \(songs.count) songs in album order.")
         }
     }
 
@@ -127,7 +127,7 @@ struct AlbumDetailView: View {
     }
 
     private var albumInfo: String {
-        var parts: [String] = ["\(songs.count) 首"]
+        var parts: [String] = [String(localized: "\(songs.count) songs")]
         if let year = album.year { parts.append(String(year)) }
         parts.append(TimeFormatting.totalDuration(songs.totalDuration))
         return parts.joined(separator: " · ")

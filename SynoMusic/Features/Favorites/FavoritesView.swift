@@ -14,22 +14,22 @@ struct FavoritesView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                PageTitle(title: "我喜欢", subtitle: "\(model.favorites.count) 首 · 仅保存在这台设备")
+                PageTitle(title: "Favorites", subtitle: "\(model.favorites.count) songs · Saved only on this device")
                     .padding(.top, 8)
 
                 if model.favorites.isEmpty {
                     EmptyStateView(
                         icon: "heart",
-                        title: "还没有喜欢的歌曲",
-                        message: "从歌曲菜单或播放页添加喜欢，把心动旋律收进这里。",
-                        actionTitle: "去发现音乐",
+                        title: "No favorite songs yet",
+                        message: "Add favorites from a song menu or the player to collect the songs you love here.",
+                        actionTitle: "Discover Music",
                         action: { withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .home } }
                     )
                     .padding(.top, 20)
                 } else {
                     heroCard
                     if model.favorites.count > 8 {
-                        InlineSearchField(text: $query, placeholder: "在喜欢中搜索")
+                        InlineSearchField(text: $query, placeholder: "Search in Favorites")
                     }
                     songList
                 }
@@ -60,14 +60,14 @@ struct FavoritesView: View {
 
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("我的收藏")
+                    Text("My Collection")
                         .font(.system(size: 10, weight: .heavy))
                         .tracking(2)
                         .foregroundStyle(.white.opacity(0.55))
-                    Text("我喜欢的音乐")
+                    Text("My favorite music")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.white)
-                    Text("\(model.favorites.count) 首 · \(TimeFormatting.totalDuration(model.favorites.totalDuration))")
+                    Text("\(model.favorites.count) songs · \(TimeFormatting.totalDuration(model.favorites.totalDuration))")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.65))
                     HStack(spacing: 10) {
@@ -76,7 +76,7 @@ struct FavoritesView: View {
                         } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: "play.fill").font(.system(size: 9, weight: .bold))
-                                Text("播放全部").font(.system(size: 12, weight: .semibold))
+                                Text("Play all").font(.system(size: 12, weight: .semibold))
                             }
                             .foregroundStyle(Color(hex: 0xA81432))
                             .padding(.horizontal, 13)

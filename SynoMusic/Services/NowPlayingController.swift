@@ -34,7 +34,7 @@ final class NowPlayingController {
             return
         }
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: song.title,
+            MPMediaItemPropertyTitle: song.unknownSafeTitle,
             MPMediaItemPropertyArtist: song.unknownSafeArtist,
             MPMediaItemPropertyAlbumTitle: song.unknownSafeAlbum,
             MPMediaItemPropertyPlaybackDuration: max(player.duration, song.duration),

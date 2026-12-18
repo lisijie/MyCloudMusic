@@ -26,8 +26,8 @@ struct QueueView: View {
                         if songs.isEmpty {
                             EmptyStateView(
                                 icon: "music.note.list",
-                                title: "播放队列是空的",
-                                message: "选择一首歌曲后，队列会出现在这里。"
+                                title: "The playback queue is empty",
+                                message: "Select a song and the queue will appear here."
                             )
                             .padding(.top, 48)
                         } else {
@@ -69,22 +69,22 @@ struct QueueView: View {
         .presentationDragIndicator(.visible)
         .presentationDetents([.fraction(0.72)])
         .presentationContentInteraction(.scrolls)
-        .alert("清空播放队列？", isPresented: $showClearConfirmation) {
-            Button("清空并停止", role: .destructive) {
+        .alert("Clear playback queue?", isPresented: $showClearConfirmation) {
+            Button("Clear & Stop", role: .destructive) {
                 model.player.stopAndClear()
                 dismiss()
             }
-            Button("取消", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("正在播放的歌曲也会停止。")
+            Text("The song currently playing will also stop.")
         }
     }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 6) {
-            Text("当前播放")
+            Text("Now Playing")
                 .font(.system(size: 22, weight: .semibold))
-            Text("\(model.player.queue.count)")
+            Text(verbatim: "\(model.player.queue.count)")
                 .font(.system(size: 15, weight: .medium))
                 .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] + 3 }
             Spacer()
@@ -97,7 +97,7 @@ struct QueueView: View {
                     .contentShape(Rectangle())
             }
             .disabled(model.player.queue.isEmpty)
-            .accessibilityLabel("清空播放队列")
+            .accessibilityLabel("Clear Playback Queue")
         }
         .foregroundStyle(.white.opacity(0.92))
         .buttonStyle(.plain)
@@ -141,9 +141,9 @@ struct QueueView: View {
                         .accessibilityHidden(true)
                     }
                     (
-                        Text(song.title)
+                        Text(song.unknownSafeTitle)
                             .foregroundColor(isCurrent ? AppTheme.accent : .white.opacity(0.9))
-                        + Text(" · \(song.unknownSafeArtist)")
+                        + Text(verbatim: " · \(song.unknownSafeArtist)")
                             .foregroundColor(isCurrent ? AppTheme.accent : .white.opacity(0.42))
                     )
                     .font(.system(size: 16))
@@ -153,14 +153,14 @@ struct QueueView: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .accessibilityValue(isCurrent ? "正在播放" : "")
+            .accessibilityValue(isCurrent ? Text("Now Playing") : Text(verbatim: ""))
             .accessibilityIdentifier("queueSong-\(song.id)")
-            .accessibilityAction(named: "向前移动") {
+            .accessibilityAction(named: "Move Forward") {
                 guard let index, index > 0 else { return }
                 let beforeID = orderedSongs[index - 1].id
                 model.player.moveQueueItem(songID: song.id, before: beforeID)
             }
-            .accessibilityAction(named: "向后移动") {
+            .accessibilityAction(named: "Move Backward") {
                 guard let index, index + 1 < orderedSongs.count else { return }
                 let beforeID = index + 2 < orderedSongs.count ? orderedSongs[index + 2].id : nil
                 model.player.moveQueueItem(songID: song.id, before: beforeID)
@@ -175,13 +175,13 @@ struct QueueView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("移除\(song.title)")
+            .accessibilityLabel("Remove \(song.unknownSafeTitle)")
         }
         .buttonStyle(.plain)
         .padding(.leading, 20)
         .padding(.trailing, 6)
         .background(isCurrent ? Color.white.opacity(0.035) : .clear)
-        .accessibilityHint("长按并拖动可调整播放顺序")
+        .accessibilityHint("Touch and hold, then drag to adjust the playback order.")
     }
 
     private func scrollToCurrent(using proxy: ScrollViewProxy, animated: Bool) {
@@ -213,7 +213,7 @@ struct QueueView: View {
                 Haptics.tap()
                 model.player.toggleShuffle()
             } label: {
-                Label(model.player.queue.shuffleEnabled ? "随机播放" : "顺序播放", systemImage: model.player.queue.shuffleEnabled ? "shuffle" : "text.line.first.and.arrowtriangle.forward")
+                Label(model.player.queue.shuffleEnabled ? "Shuffle" : "Play in order", systemImage: model.player.queue.shuffleEnabled ? "shuffle" : "text.line.first.and.arrowtriangle.forward")
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
             }
@@ -227,11 +227,11 @@ struct QueueView: View {
         .background(background)
     }
 
-    private var repeatLabel: String {
+    private var repeatLabel: LocalizedStringKey {
         switch model.player.queue.repeatMode {
-        case .off: return "不循环"
-        case .all: return "列表循环"
-        case .one: return "单曲循环"
+        case .off: return "No repeat"
+        case .all: return "Repeat all"
+        case .one: return "Repeat One"
         }
     }
 }

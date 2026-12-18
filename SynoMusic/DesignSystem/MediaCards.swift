@@ -27,7 +27,7 @@ struct PlaylistCoverArt: View {
             HStack(spacing: 3) {
                 Image(systemName: "play.fill")
                     .font(.system(size: 8, weight: .bold))
-                Text("\(max(playlist.songCount, 0))")
+                Text(verbatim: "\(max(playlist.songCount, 0))")
                     .font(.system(size: 10, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -41,7 +41,7 @@ struct PlaylistCoverArt: View {
         }
         .overlay(alignment: .topTrailing) {
             if showTypeBadge && (playlist.kind == .smart || playlist.kind == .local) {
-                Text(playlist.kind == .local ? "本地" : "智能")
+                Text(playlist.kind == .local ? "Local" : "Smart")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
@@ -79,7 +79,7 @@ struct PlaylistCard: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             if !playlist.isFavorites {
-                Text(playlist.isLocal ? "本地歌单" : "群晖歌单")
+                Text(playlist.isLocal ? "Local Playlists" : "Synology Playlists")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryText(scheme))
             }
@@ -101,9 +101,15 @@ struct PlaylistGridCard: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText(scheme))
                 .lineLimit(2)
-            Text("\(playlist.songCount) 首\(playlist.isLocal ? " · 本机" : "")")
-                .font(.system(size: 11))
-                .foregroundStyle(AppTheme.tertiaryText(scheme))
+            HStack(spacing: 4) {
+                Text("\(playlist.songCount) songs")
+                if playlist.isLocal {
+                    Text(verbatim: "·")
+                    Text("Local")
+                }
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(AppTheme.tertiaryText(scheme))
         }
     }
 }

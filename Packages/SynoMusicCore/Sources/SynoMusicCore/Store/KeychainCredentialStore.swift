@@ -15,7 +15,7 @@ public enum CredentialStoreError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .keychain(let status):
-            return "无法访问钥匙串（错误 \(status)）"
+            return String(localized: "Unable to access the keychain (error \(status))", bundle: .module, locale: AppLocalization.locale(for: .module))
         }
     }
 }

@@ -33,29 +33,29 @@ struct ProfileView: View {
         .scrollIndicators(.hidden)
         .background(AppTheme.background(scheme).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .alert("退出当前账号？", isPresented: $showSignOutConfirm) {
-            Button("退出登录", role: .destructive) {
+        .alert("Sign out of the current account?", isPresented: $showSignOutConfirm) {
+            Button("Sign out", role: .destructive) {
                 Task { await model.signOut() }
             }
-            Button("取消", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("会清除保存的登录凭据和本地曲库索引，「我喜欢」、最近播放和已缓存音频会保留。")
+            Text("This clears your saved sign-in credentials and local library index. Favorites, recently played songs, and cached audio are kept.")
         }
-        .alert("清除歌曲缓存？", isPresented: $showClearCacheConfirm) {
-            Button("清除", role: .destructive) {
+        .alert("Clear song cache?", isPresented: $showClearCacheConfirm) {
+            Button("Clear", role: .destructive) {
                 model.clearAudioCache()
             }
-            Button("取消", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("已播放并缓存在本机的音频会被删除，之后播放需要重新连接 NAS。")
+            Text("Audio that has been played and cached on this device will be deleted; playback will require reconnecting to the NAS afterward.")
         }
-        .alert("清除封面缓存？", isPresented: $showClearArtworkConfirm) {
-            Button("清除", role: .destructive) {
+        .alert("Clear artwork cache?", isPresented: $showClearArtworkConfirm) {
+            Button("Clear", role: .destructive) {
                 Task { await model.clearArtworkCache() }
             }
-            Button("取消", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("本机保存的歌曲、专辑和歌手封面会被删除。连接 NAS 后会在后台重新下载。")
+            Text("Songs, album and artist artwork saved on this device will be deleted. After connecting to the NAS, they will be downloaded again in the background.")
         }
         .sheet(isPresented: $showAbout) {
             AboutView()
@@ -64,7 +64,7 @@ struct ProfileView: View {
 
     private var header: some View {
         HStack(alignment: .top) {
-            PageTitle(title: "我的", subtitle: "管理连接与播放体验")
+            PageTitle(title: "My", subtitle: "Manage connections and playback experience")
             Spacer()
             Button {
                 showAbout = true
@@ -110,7 +110,7 @@ struct ProfileView: View {
                 .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(model.connection.isDemo ? "演示模式" : "我的音乐")
+                    Text(model.connection.isDemo ? "Demo mode" : "My Music")
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(.white)
                     Text(statusLine)
@@ -139,19 +139,19 @@ struct ProfileView: View {
 
     private var statsRow: some View {
         HStack(spacing: 10) {
-            statButton(title: "我喜欢", value: "\(model.favorites.count)") {
+            statButton(title: "Favorites", value: "\(model.favorites.count)") {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .favorites }
             }
-            statButton(title: "最近播放", value: "\(model.recentSongs.count)") {
+            statButton(title: "Recently Played", value: "\(model.recentSongs.count)") {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .home }
             }
-            statButton(title: "歌单", value: "\(model.playlists.count)") {
+            statButton(title: "Playlists", value: "\(model.playlists.count)") {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .playlists }
             }
         }
     }
 
-    private func statButton(title: String, value: String, action: @escaping () -> Void) -> some View {
+    private func statButton(title: LocalizedStringKey, value: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Text(value)
@@ -173,19 +173,19 @@ struct ProfileView: View {
             HStack(spacing: 8) {
                 Image(systemName: "waveform.badge.mic")
                     .foregroundStyle(AppTheme.accent)
-                Text("演示模式")
+                Text("Demo mode")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
                 Spacer()
             }
-            Text("当前播放的是应用内实时合成的原创短音频，用于在没有 NAS 的情况下体验界面与播放功能。连接群晖后即可播放你自己的音乐。")
+            Text("The current audio is a short original clip synthesized live in the app, so you can try the interface and playback without a NAS. Connect to Synology to play your own music.")
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.secondaryText(scheme))
                 .lineSpacing(3)
             Button {
                 model.showLogin = true
             } label: {
-                Text("连接我的群晖")
+                Text("Connect to my Synology")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
@@ -203,14 +203,16 @@ struct ProfileView: View {
 
     private var serverSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            sectionLabel("连接")
+            sectionLabel("Connect")
             VStack(spacing: 0) {
                 Button {
                     model.showLogin = true
                 } label: {
                     row(
                         icon: "externaldrive.connected.to.line.below",
-                        title: model.connection.isDemo ? "连接群晖 NAS" : "NAS 服务",
+                        title: model.connection.isDemo
+                            ? String(localized: "Connect to Synology NAS")
+                            : String(localized: "NAS service"),
                         detail: serverDetail,
                         showsChevron: true
                     )
@@ -228,14 +230,14 @@ struct ProfileView: View {
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.secondaryText(scheme))
                             .frame(width: 24)
-                        Text("立即同步音乐库")
+                        Text("Sync Music Library Now")
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.primaryText(scheme))
                         Spacer()
                         if model.isSyncing {
                             ProgressView().controlSize(.small)
                         } else {
-                            Text("\(model.songs.count) 首")
+                            Text("\(model.songs.count) songs")
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                         }
@@ -256,7 +258,7 @@ struct ProfileView: View {
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.accent)
                                 .frame(width: 24)
-                            Text("退出登录")
+                            Text("Sign out")
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.accent)
                             Spacer()
@@ -273,14 +275,14 @@ struct ProfileView: View {
 
     private var playbackSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            sectionLabel("播放与外观")
+            sectionLabel("Playback & Appearance")
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "circle.lefthalf.filled")
                         .font(.system(size: 14))
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                         .frame(width: 24)
-                    Text("外观")
+                    Text("Appearance")
                         .font(.system(size: 14))
                         .foregroundStyle(AppTheme.primaryText(scheme))
                     Spacer()
@@ -312,8 +314,8 @@ struct ProfileView: View {
 
                 row(
                     icon: "waveform",
-                    title: "音频质量",
-                    detail: "原始码流 · 直连 NAS",
+                    title: String(localized: "Audio quality"),
+                    detail: String(localized: "Raw bitstream · Direct NAS connection"),
                     showsChevron: false
                 )
 
@@ -325,22 +327,21 @@ struct ProfileView: View {
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                         .frame(width: 24)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("在线补全歌词")
+                        Text("Complete Lyrics Online")
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.primaryText(scheme))
-                        Text("NAS 缺词时查询 LRCLIB，成功结果会缓存在本机")
+                        Text("When lyrics are missing from the NAS, LRCLIB is queried; successful results are cached on this device")
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryText(scheme))
                             .lineLimit(2)
                     }
                     Spacer(minLength: 8)
                     Toggle(
-                        "",
                         isOn: Binding(
                             get: { model.onlineLyricsEnabled },
                             set: { model.setOnlineLyricsEnabled($0) }
                         )
-                    )
+                    ) { EmptyView() }
                     .labelsHidden()
                     .tint(AppTheme.accent)
                     .accessibilityIdentifier("onlineLyricsToggle")
@@ -351,18 +352,18 @@ struct ProfileView: View {
                 divider
 
                 Menu {
-                    Button("关闭定时") { model.cancelSleepTimer() }
+                    Button("Turn off timer") { model.cancelSleepTimer() }
                     Divider()
-                    Button("15 分钟") { model.startSleepTimer(minutes: 15) }
-                    Button("30 分钟") { model.startSleepTimer(minutes: 30) }
-                    Button("60 分钟") { model.startSleepTimer(minutes: 60) }
+                    Button("15 minutes") { model.startSleepTimer(minutes: 15) }
+                    Button("30 minutes") { model.startSleepTimer(minutes: 30) }
+                    Button("60 minutes") { model.startSleepTimer(minutes: 60) }
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "moon.zzz")
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.secondaryText(scheme))
                             .frame(width: 24)
-                        Text("睡眠定时")
+                        Text("Sleep Timer")
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.primaryText(scheme))
                         Spacer()
@@ -391,12 +392,12 @@ struct ProfileView: View {
 
     private var aboutSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            sectionLabel("关于")
+            sectionLabel("About")
             VStack(spacing: 0) {
                 Button {
                     showAbout = true
                 } label: {
-                    row(icon: "info.circle", title: "关于纳米音乐", detail: "版本 \(appVersion)", showsChevron: true)
+                    row(icon: "info.circle", title: String(localized: "About NanoMusic"), detail: String(localized: "Version \(appVersion)"), showsChevron: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -406,7 +407,7 @@ struct ProfileView: View {
 
     private var cacheSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            sectionLabel("本地缓存")
+            sectionLabel("Local Cache")
             VStack(spacing: 0) {
                 Menu {
                     ForEach(AudioCacheLimitOption.allCases) { option in
@@ -429,10 +430,10 @@ struct ProfileView: View {
                             .foregroundStyle(AppTheme.secondaryText(scheme))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("缓存大小")
+                            Text("Cache Size")
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
-                            Text("播放过的歌曲会保存在本机，超出后自动清理最久未播放的歌曲")
+                            Text("Played songs are saved on this device; once over the limit, the least recently played songs are automatically removed")
                                 .font(.system(size: 10))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                                 .lineLimit(2)
@@ -460,7 +461,7 @@ struct ProfileView: View {
                         .foregroundStyle(model.isCachingArtwork ? AppTheme.accent : AppTheme.secondaryText(scheme))
                         .frame(width: 24)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("离线封面")
+                        Text("Offline cover art")
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.primaryText(scheme))
                         Text(artworkCacheStatusText)
@@ -483,7 +484,7 @@ struct ProfileView: View {
                 Button {
                     model.scheduleLibraryArtwork(force: true)
                 } label: {
-                    Label("刷新全部封面", systemImage: "arrow.clockwise")
+                    Label("Refresh All Artwork", systemImage: "arrow.clockwise")
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         .padding(.horizontal, 14)
@@ -502,13 +503,13 @@ struct ProfileView: View {
                                 ? AppTheme.tertiaryText(scheme)
                                 : AppTheme.accent)
                             .frame(width: 24)
-                        Text("清除封面缓存")
+                        Text("Clear Artwork Cache")
                             .font(.system(size: 14))
                             .foregroundStyle(model.artworkCacheCompleted == 0
                                 ? AppTheme.tertiaryText(scheme)
                                 : AppTheme.primaryText(scheme))
                         Spacer()
-                        Text("\(model.artworkCacheCompleted) 张")
+                        Text("\(model.artworkCacheCompleted) covers")
                             .font(.system(size: 11))
                             .foregroundStyle(AppTheme.tertiaryText(scheme))
                     }
@@ -532,13 +533,13 @@ struct ProfileView: View {
                                 ? AppTheme.tertiaryText(scheme)
                                 : AppTheme.accent)
                             .frame(width: 24)
-                        Text("清除歌曲缓存")
+                        Text("Clear Song Cache")
                             .font(.system(size: 14))
                             .foregroundStyle(model.cachedSongs.isEmpty
                                 ? AppTheme.tertiaryText(scheme)
                                 : AppTheme.primaryText(scheme))
                         Spacer()
-                        Text("\(model.cachedSongs.count) 首")
+                        Text("\(model.cachedSongs.count) songs")
                             .font(.system(size: 11))
                             .foregroundStyle(AppTheme.tertiaryText(scheme))
                     }
@@ -556,10 +557,10 @@ struct ProfileView: View {
 
     private var footer: some View {
         VStack(spacing: 4) {
-            Text("纳米音乐 · 你的群晖私有云音乐")
+            Text("NanoMusic · Your private Synology cloud music")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AppTheme.tertiaryText(scheme))
-            Text("非官方客户端，与群晖科技（Synology）无关联")
+            Text("Unofficial client, not affiliated with Synology")
                 .font(.system(size: 9))
                 .foregroundStyle(AppTheme.tertiaryText(scheme).opacity(0.8))
         }
@@ -567,7 +568,7 @@ struct ProfileView: View {
         .padding(.top, 6)
     }
 
-    private func sectionLabel(_ text: String) -> some View {
+    private func sectionLabel(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(AppTheme.secondaryText(scheme))
@@ -611,13 +612,13 @@ struct ProfileView: View {
         case .connected(_, let server):
             return model.serverDescription ?? server
         case .demo:
-            return "原创合成音频 · 无需 NAS"
+            return String(localized: "Original synthesized audio · No NAS required")
         case .connecting:
-            return "正在连接 NAS…"
+            return String(localized: "Connecting to NAS…")
         case .failed(let message):
             return message
         case .unconfigured:
-            return "还没有连接音乐库"
+            return String(localized: "No music library connected yet")
         }
     }
 
@@ -626,18 +627,18 @@ struct ProfileView: View {
         case .connected(_, let server):
             return server
         case .demo:
-            return "演示模式"
+            return String(localized: "Demo mode")
         case .connecting:
-            return "连接中…"
+            return String(localized: "Connecting…")
         case .failed:
-            return "连接失败"
+            return String(localized: "Connection failed")
         case .unconfigured:
-            return "未连接"
+            return String(localized: "Not Connected")
         }
     }
 
     private var sleepTimerLabel: String {
-        guard let end = model.sleepTimerEnd else { return "未开启" }
+        guard let end = model.sleepTimerEnd else { return String(localized: "Off") }
         let remaining = max(0, Int(end.timeIntervalSinceNow))
         return String(format: "%d:%02d", remaining / 60, remaining % 60)
     }
@@ -651,12 +652,12 @@ struct ProfileView: View {
             return error
         }
         if model.isCachingArtwork {
-            return "正在保存 \(model.artworkCacheCompleted)/\(model.artworkCacheTotal) · 失败 \(model.artworkCacheFailures)"
+            return String(localized: "Saving \(model.artworkCacheCompleted)/\(model.artworkCacheTotal) · Failed: \(model.artworkCacheFailures)")
         }
         if model.artworkCacheTotal > 0 {
-            return "已保存 \(model.artworkCacheCompleted)/\(model.artworkCacheTotal) · 失败 \(model.artworkCacheFailures)"
+            return String(localized: "Saved \(model.artworkCacheCompleted)/\(model.artworkCacheTotal) · Failed \(model.artworkCacheFailures)")
         }
-        return "连接 NAS 后自动保存歌曲、专辑和歌手封面"
+        return String(localized: "Automatically saves song, album, and artist cover art after connecting to NAS.")
     }
 
     private var appVersion: String {
@@ -676,7 +677,7 @@ private enum AudioCacheLimitOption: Int64, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .megabytes200: return "200 MB"
-        case .megabytes500: return "500 MB（默认）"
+        case .megabytes500: return String(localized: "500 MB (default)")
         case .gigabytes1: return "1 GB"
         case .gigabytes2: return "2 GB"
         case .gigabytes5: return "5 GB"
@@ -698,17 +699,17 @@ struct AboutView: View {
                             .accessibilityHidden(true)
 
                         VStack(spacing: 4) {
-                            Text("纳米音乐")
+                            Text("NanoMusic")
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
                                 .foregroundStyle(AppTheme.primaryText(scheme))
-                            Text("版本 1.0.0")
+                            Text("Version 1.0.0")
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.tertiaryText(scheme))
                         }
                     }
                     .padding(.top, 10)
 
-                    Text("一个为群晖 NAS 打造的原生 iOS 音乐播放器。界面与交互参考网易云音乐，所有音频直接来自你的 DiskStation。")
+                    Text("A native iOS music player built for Synology NAS. Its interface and interactions are inspired by NetEase Cloud Music, and all audio comes directly from your DiskStation.")
                         .font(.system(size: 13))
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                         .multilineTextAlignment(.center)
@@ -716,21 +717,21 @@ struct AboutView: View {
                         .padding(.horizontal, 22)
 
                     VStack(spacing: 0) {
-                        infoRow("播放引擎", "AVPlayer · 后台播放 · 锁屏控制")
+                        infoRow("Playback Engine", "AVPlayer · Background playback · Lock screen controls")
                         divider
-                        infoRow("本地缓存", "默认 500 MB · LRU 自动清理")
+                        infoRow("Local Cache", "Default 500 MB · automatic LRU cleanup")
                         divider
-                        infoRow("音乐服务", "Synology Audio Station Web API")
+                        infoRow("Music service", "Synology Audio Station Web API")
                         divider
-                        infoRow("在线歌词", "LRCLIB（可选）")
+                        infoRow("Online Lyrics", "LRCLIB (optional)")
                         divider
-                        infoRow("界面", "SwiftUI · Observation")
+                        infoRow("Interface", "SwiftUI · Observation")
                         divider
-                        infoRow("最低系统", "iOS 17.0")
+                        infoRow("Minimum OS", "iOS 17.0")
                     }
                     .cardStyle(scheme, radius: 16)
 
-                    Text("本应用为非官方客户端，与群晖科技（Synology）无关联。音乐版权归原作者所有，请仅播放你合法拥有的音乐。")
+                    Text("This app is an unofficial client and is not affiliated with Synology Inc. Music copyright belongs to the original creators; please only play music you legally own.")
                         .font(.system(size: 10))
                         .foregroundStyle(AppTheme.tertiaryText(scheme))
                         .multilineTextAlignment(.center)
@@ -745,18 +746,18 @@ struct AboutView: View {
                 .padding(.bottom, 30)
             }
             .background(AppTheme.background(scheme).ignoresSafeArea())
-            .navigationTitle("关于")
+            .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+                    Button("Done") { dismiss() }
                 }
             }
         }
         .presentationDetents([.large])
     }
 
-    private func infoRow(_ title: String, _ detail: String) -> some View {
+    private func infoRow(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         HStack(spacing: 10) {
             Text(title)
                 .font(.system(size: 13))

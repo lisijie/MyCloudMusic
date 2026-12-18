@@ -21,7 +21,7 @@ struct ArtistsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16, pinnedViews: []) {
                 header
-                InlineSearchField(text: $query, placeholder: "搜索歌手")
+                InlineSearchField(text: $query, placeholder: "Search artists")
 
                 if !query.isEmpty {
                     resultCount
@@ -30,11 +30,11 @@ struct ArtistsView: View {
                 if model.artists.isEmpty {
                     EmptyStateView(
                         icon: "person.wave.2",
-                        title: "还没有歌手",
+                        title: "No artists yet",
                         message: model.connection.isConnected
-                            ? "同步音乐后，这里会展示所有歌手。"
-                            : "连接群晖 NAS 后，你的歌手会出现在这里。",
-                        actionTitle: model.connection.isConnected ? "重新同步" : "连接 NAS",
+                            ? "After you sync music, all artists will appear here."
+                            : "Connect to your Synology NAS and your artists will appear here.",
+                        actionTitle: model.connection.isConnected ? "Resync" : "Connect to NAS",
                         action: {
                             if model.connection.isConnected {
                                 Task { await model.refresh() }
@@ -61,7 +61,7 @@ struct ArtistsView: View {
 
     private var header: some View {
         HStack(alignment: .top) {
-            PageTitle(title: "歌手", subtitle: "\(model.artists.count) 位歌手 · 按曲库自动归档")
+            PageTitle(title: "Artists", subtitle: "\(model.artists.count) artists · Grouped automatically from your library")
             Spacer()
             Button {
                 Haptics.tap()
@@ -78,8 +78,8 @@ struct ArtistsView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(model.artistLayout == .grid ? "切换为列表展示" : "切换为网格展示")
-            .accessibilityValue(model.artistLayout == .grid ? "网格" : "列表")
+            .accessibilityLabel(model.artistLayout == .grid ? "Switch to list view" : "Switch to grid view")
+            .accessibilityValue(model.artistLayout == .grid ? "Grid" : "List")
             .accessibilityIdentifier("artistLayoutToggle")
         }
         .padding(.top, 4)
@@ -105,7 +105,7 @@ struct ArtistsView: View {
     }
 
     private var resultCount: some View {
-        Text(filteredArtists.isEmpty ? "没有找到相关歌手" : "找到 \(filteredArtists.count) 位歌手")
+        Text(filteredArtists.isEmpty ? "No related artists found" : "\(filteredArtists.count) artists found")
             .font(.system(size: 11))
             .foregroundStyle(AppTheme.tertiaryText(scheme))
             .padding(.leading, 4)
@@ -123,7 +123,7 @@ struct ArtistsView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText(scheme))
                     .lineLimit(1)
-                Text("\(artist.songCount) 首歌曲")
+                Text("\(artist.songCount) songs")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.secondaryText(scheme))
                     .lineLimit(1)
@@ -147,7 +147,7 @@ struct ArtistsView: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(PressableButtonStyle())
-                    .accessibilityLabel("播放\(artist.displayName)的歌曲")
+                    .accessibilityLabel("Play songs by \(artist.displayName)")
                     .accessibilityIdentifier("artistPlay-\(artist.id)")
                     .padding(6)
                 }
@@ -165,7 +165,7 @@ struct ArtistsView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryText(scheme))
                         .lineLimit(1)
-                    Text("\(artist.songCount) 首歌曲")
+                    Text("\(artist.songCount) songs")
                         .font(.system(size: 11))
                         .foregroundStyle(AppTheme.secondaryText(scheme))
                         .lineLimit(1)
@@ -192,7 +192,7 @@ struct ArtistsView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel("播放\(artist.displayName)的歌曲")
+            .accessibilityLabel("Play songs by \(artist.displayName)")
             .accessibilityIdentifier("artistListPlay-\(artist.id)")
             .padding(.trailing, 12)
         }

@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import SynoMusicCore
 
@@ -63,6 +64,20 @@ final class SynologyParserTests: XCTestCase {
         XCTAssertEqual(song.artist, "Track Artist")
         XCTAssertEqual(song.albumArtist, "Album Artist")
         XCTAssertEqual(song.effectiveArtist, "Track Artist")
+    }
+
+
+    func testMissingTitleAndPlaylistNameStayEmptyForLocalizedDisplay() throws {
+        let songJSON = #"{"data":{"total":1,"songs":[{"id":"1","artist":""}]}}"#
+        let song = try XCTUnwrap(SynologyParser.parseSongPage(try payload(songJSON)).songs.first)
+        XCTAssertEqual(song.title, "")
+        XCTAssertEqual(song.unknownSafeTitle, String(localized: "Unknown Song", bundle: .module))
+        XCTAssertEqual(song.unknownSafeArtist, Song.unknownArtistName)
+
+        let playlistJSON = #"{"data":{"playlists":[{"id":"p1","song_count":1}]}}"#
+        let playlist = try XCTUnwrap(SynologyParser.parsePlaylists(try payload(playlistJSON)).first)
+        XCTAssertEqual(playlist.name, "")
+        XCTAssertEqual(playlist.displayName, String(localized: "Untitled Playlist", bundle: .module))
     }
 
     func testFallsBackToAlbumArtistWhenArtistTagIsMissing() throws {
