@@ -27,28 +27,27 @@ struct RootView: View {
             }
         )
 
-        // Reserve only the tab bar. The mini player floats above page content.
+        // 将迷你播放条和底部标签栏一并计入布局高度，
+        // 避免页面滚动内容被它们遮挡。
         VStack(spacing: 0) {
             ModuleContainer(selection: $model.selectedTab, resetIDs: moduleResetIDs)
-                .overlay(alignment: .bottom) {
-                    if model.player.currentSong != nil {
-                        MiniPlayer()
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 8)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .animation(
-                    .spring(response: 0.34, dampingFraction: 0.86),
-                    value: model.player.currentSong?.id
-                )
+
+            if model.player.currentSong != nil {
+                MiniPlayer()
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
 
             BottomChrome(selection: selection)
         }
+        .animation(
+            .spring(response: 0.34, dampingFraction: 0.86),
+            value: model.player.currentSong?.id
+        )
         .background(AppTheme.background(scheme).ignoresSafeArea())
-        // The keyboard should cover the tab bar and mini player instead of
-        // pushing them above itself. Sheets (search, login, alerts) are
-        // separate presentations and still avoid the keyboard on their own.
+        // 键盘应覆盖底部标签栏和迷你播放条，而不是把它们顶上去。
+        // 搜索、登录、弹窗等独立弹出的页面仍会正常避让键盘。
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .tint(AppTheme.accent)
         .overlay(alignment: .top) {
@@ -98,7 +97,7 @@ struct RootView: View {
     }
 }
 
-/// Reset the target stack on every bottom-tab tap, including destination-based links.
+/// 每次点击底部标签页时重置该模块的导航栈，包括通过值绑定的跳转链接。
 private struct ModuleContainer: View {
     @Binding var selection: AppModel.Tab
     let resetIDs: [AppModel.Tab: UUID]

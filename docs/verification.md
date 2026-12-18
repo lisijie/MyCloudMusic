@@ -144,6 +144,7 @@ scopes: demo|4 (favorites), demo|6 (recent)
 - 浅色：`docs/screenshots/`
 - 深色：`docs/screenshots-dark/`
 - iPhone 17e 小屏适配：`docs/screenshots/iphone-17e-home.jpg`
+- 2026-12-18：按当前界面重新拍摄全部 15 张浅色 / 4 张深色截图（iPhone 18 Pro 与 iPhone 17e，iOS 27.3 模拟器），包含首页优化后的搜索按钮、私人漫游封面拼贴和迷你播放条布局。
 
 ## 8. QuickConnect
 
@@ -182,3 +183,11 @@ scopes: demo|4 (favorites), demo|6 (recent)
 - 构建产物检查：App 包含 en、es、ja、ko、zh-Hans、zh-Hant 六个 `.lproj`，每个语言都有 `InfoPlist.strings`；`en.lproj` 含 `Localizable.stringsdict`（复数变体）而非 `Localizable.strings`（其余英文文案走源 key），`es.lproj` 同时含 strings 和 stringsdict，ja/ko/zh-Hans/zh-Hant 含 `Localizable.strings`。嵌入式 `SynoMusicCore_SynoMusicCore.bundle` 含 zh-Hans、zh-Hant、ja、ko、es 五个 `.lproj`，英文回退到源 key。Release 产物结构一致。
 - 补充验证了嵌套资源包机制：在带六个 `.lproj` 的 macOS App Bundle 中加载 Core 资源包，`-AppleLanguages (ja)` 时 `Bundle.preferredLocalizations` 为 ja，Core 的「Unknown Artist」「Lossless」等返回日文。
 - 未完成项：UI 测试实际执行、六语种模拟器界面截图和布局检查（本机没有 iOS Simulator runtime）。UI 测试目标已通过 `build-for-testing` 编译。
+
+## 11. 首页优化
+
+- 首页头部仅保留搜索按钮，搜索右侧原来的「我的」快捷按钮已移除。
+- 私人漫游卡片的封面拼贴按专辑 / 封面分组挑选最多 4 个不同封面；少于 4 个时剩余格子显示占位图，只有 1 个封面时才会重复填充。核心包新增 7 个 `ArtworkSelectionTests` 单元测试，`swift test` 共 140 项通过。
+- 迷你播放条和 tab bar 一起参与 `RootView` 顶层 `VStack` 布局（不再以浮层盖在页面上），有播放条时页面可用高度自动让出播放条空间，滚动到底部时最后一行位于播放条上方。`testLastSongClearsBottomChromeWithMiniPlayer` 增加了 `lastSong.maxY <= miniPlayerPlay.minY` 断言；`testLastSongClearsBottomChromeWithMiniPlayer` 与 `testLastSongClearsBottomChromeWhenScrolledToBottom` 均在 iPhone 18 Pro（iOS 27.3）模拟器通过。
+- 首页截图确认：搜索按钮右侧不再有按钮，拼贴的 4 张封面来自 4 个不同专辑（`夜航` / `雨后森林` / `Midnight Drive` / `纸飞机`）。
+- 说明：`testDemoBrowsePlayAndManage` 在干净 HEAD（3be6187）上同样失败于 `songRow-demo-7` 匹配到多个元素，为既有问题，与本次改动无关。

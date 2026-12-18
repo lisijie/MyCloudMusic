@@ -81,47 +81,21 @@ struct HomeView: View {
                     .foregroundStyle(AppTheme.secondaryText(scheme))
             }
             Spacer()
-            HStack(spacing: 2) {
-                Button {
-                    model.showSearch = true
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText(scheme))
-                        .frame(width: 36, height: 36)
-                        .background(AppTheme.elevated(scheme))
-                        .clipShape(Circle())
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Search")
-                .accessibilityIdentifier("homeSearch")
-
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        model.selectedTab = .profile
-                    }
-                } label: {
-                    ZStack {
-                        LinearGradient(
-                            colors: [Color(hex: 0xF55A66), Color(hex: 0x98102E)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        Image(systemName: "waveform")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
+            Button {
+                model.showSearch = true
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryText(scheme))
                     .frame(width: 36, height: 36)
+                    .background(AppTheme.elevated(scheme))
                     .clipShape(Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("My")
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Search")
+            .accessibilityIdentifier("homeSearch")
         }
     }
 
@@ -212,15 +186,10 @@ struct HomeView: View {
                     ForEach(0..<2) { column in
                         let index = row * 2 + column
                         Group {
-                            if !model.songs.isEmpty {
-                                SongArtwork(song: model.songs[index % model.songs.count], cornerRadius: 0)
+                            if index < collageSongs.count {
+                                SongArtwork(song: collageSongs[index], cornerRadius: 0)
                             } else {
-                                Rectangle()
-                                    .fill(.white.opacity(0.1))
-                                    .overlay {
-                                        Image(systemName: "music.note")
-                                            .foregroundStyle(.white.opacity(0.5))
-                                    }
+                                collagePlaceholder
                             }
                         }
                         .frame(width: 57, height: 57)
@@ -229,6 +198,21 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// 最多选取四首封面各不相同的歌曲，保证拼贴缩略图不重复；
+    /// 只有曲库仅有一张封面可用时才会重复。
+    private var collageSongs: [Song] {
+        model.songs.distinctArtworkSongs(limit: 4)
+    }
+
+    private var collagePlaceholder: some View {
+        Rectangle()
+            .fill(.white.opacity(0.1))
+            .overlay {
+                Image(systemName: "music.note")
+                    .foregroundStyle(.white.opacity(0.5))
+            }
     }
 
     private var quickActions: some View {

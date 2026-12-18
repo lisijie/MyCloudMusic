@@ -19,7 +19,7 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(app.buttons["homeAllSongs"].waitForExistence(timeout: 20), "Home screen should load in demo mode")
         snap("01-home")
 
-        // Search
+        // 搜索
         app.buttons["homeSearch"].tap()
         let searchField = app.textFields["searchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
@@ -30,7 +30,7 @@ final class SynoMusicUITests: XCTestCase {
         snap("08-search")
         app.buttons["Cancel"].tap()
 
-        // Playlists tab
+        // 歌单标签页
         app.buttons["tab-playlists"].tap()
         XCTAssertTrue(app.staticTexts["My Playlists"].waitForExistence(timeout: 10))
         snap("02-playlists")
@@ -82,12 +82,12 @@ final class SynoMusicUITests: XCTestCase {
         app.descendants(matching: .any)["playerClose"].firstMatch.tap()
         XCTAssertTrue(app.buttons["tab-favorites"].waitForExistence(timeout: 10))
 
-        // Favorites
+        // 我喜欢
         app.buttons["tab-favorites"].tap()
         XCTAssertTrue(app.staticTexts["My favorite music"].waitForExistence(timeout: 10))
         snap("09-favorites")
 
-        // Artists
+        // 歌手
         app.buttons["tab-artists"].tap()
         XCTAssertTrue(app.staticTexts["Artists"].waitForExistence(timeout: 10))
         snap("10-artists")
@@ -100,7 +100,7 @@ final class SynoMusicUITests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
         }
 
-        // Profile + login
+        // 我的 + 登录
         app.buttons["tab-profile"].tap()
         XCTAssertTrue(app.staticTexts["My"].waitForExistence(timeout: 10))
         snap("12-profile")
@@ -356,6 +356,14 @@ final class SynoMusicUITests: XCTestCase {
             app.buttons["tab-home"].frame.minY,
             "Scrollable content must end above the global bottom chrome"
         )
+        let miniPlayerPlay = app.buttons["miniPlayerPlay"]
+        if miniPlayerPlay.exists {
+            XCTAssertLessThanOrEqual(
+                lastSong.frame.maxY,
+                miniPlayerPlay.frame.minY,
+                "Scrollable content must end above the mini player"
+            )
+        }
         snap(snapshotName)
     }
 
@@ -408,7 +416,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     private func swipeModule(left: Bool) {
-        // Use the header region, away from horizontal recommendation carousels and bottom controls.
+        // 使用顶部标题区域，避开横向推荐列表和底部控件。
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.85 : 0.15, dy: 0.18))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.15 : 0.85, dy: 0.18))
         start.press(forDuration: 0.05, thenDragTo: end)
