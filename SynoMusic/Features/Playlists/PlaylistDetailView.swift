@@ -165,18 +165,6 @@ struct SmartSongCollectionView: View {
                         PlayAllButton { model.playAll(displaySongs) }
                         ShuffleButton { model.playAll(displaySongs, shuffled: true) }
                         Spacer()
-                        Button {
-                            model.addToQueue(displaySongs)
-                        } label: {
-                            Label("加入队列", systemImage: "text.badge.plus")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(AppTheme.secondaryText(scheme))
-                                .padding(.horizontal, 11)
-                                .frame(height: 32)
-                                .background(AppTheme.elevated(scheme))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
 
@@ -436,12 +424,6 @@ struct PlaylistDetailView: View {
             }
             Spacer()
             Menu {
-                Button {
-                    model.addToQueue(playableSongs)
-                } label: {
-                    Label("加入播放队列", systemImage: "text.badge.plus")
-                }
-                .disabled(playableSongs.isEmpty)
                 Button {
                     model.playAll(playableSongs, shuffled: true)
                 } label: {

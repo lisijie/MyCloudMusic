@@ -136,53 +136,9 @@ struct SongRow: View {
             }
 
             if showMenu {
-                Menu {
-                    Button {
-                        model.playNext(song)
-                    } label: {
-                        Label("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward")
-                    }
-                    .disabled(needsRelink)
-                    Button {
-                        model.addToQueue([song])
-                    } label: {
-                        Label("加入播放队列", systemImage: "text.badge.plus")
-                    }
-                    .disabled(needsRelink)
-                    if !model.localPlaylists.isEmpty {
-                        Menu {
-                            ForEach(model.localPlaylists) { playlist in
-                                Button {
-                                    Task { await model.add(song, to: playlist) }
-                                } label: {
-                                    if model.playlistSongsCache[playlist.id]?.contains(where: { $0.id == song.id }) == true {
-                                        Label(playlist.displayName, systemImage: "checkmark")
-                                    } else {
-                                        Text(playlist.displayName)
-                                    }
-                                }
-                            }
-                        } label: {
-                            Label("加入歌单", systemImage: "music.note.list")
-                        }
-                        .disabled(needsRelink)
-                    }
-                    Divider()
-                    Button {
-                        Task { await model.toggleFavorite(song) }
-                    } label: {
-                        Label(isFavorite ? "取消喜欢" : "添加到我喜欢", systemImage: isFavorite ? "heart.slash" : "heart")
-                    }
-                    if let playlistID,
-                       let playlist = model.playlist(withID: playlistID),
-                       playlist.isLocal {
-                        Divider()
-                        Button(role: .destructive) {
-                            Task { await model.remove(song, from: playlist) }
-                        } label: {
-                            Label("从歌单移除", systemImage: "minus.circle")
-                        }
-                    }
+                Button {
+                    Haptics.tap()
+                    swipeOpen.toggle()
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 14, weight: .semibold))
@@ -190,7 +146,8 @@ struct SongRow: View {
                         .frame(width: 30, height: 36)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("更多操作")
+                .buttonStyle(.plain)
+                .accessibilityLabel(swipeOpen ? "收起操作" : "更多操作")
             }
             }
             .padding(.horizontal, 6)
@@ -245,7 +202,7 @@ struct SongRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(song.title)，\(song.unknownSafeArtist)")
         .accessibilityValue(isCurrent ? "正在播放" : "")
-        .accessibilityHint(needsRelink ? "需要重新关联" : "轻点播放，更多操作可用于加入喜欢、歌单或播放队列")
+        .accessibilityHint(needsRelink ? "需要重新关联" : "轻点播放，左滑可显示快捷操作")
         .accessibilityIdentifier("songRow-\(song.id)")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: isFavorite ? "取消喜欢" : "喜欢") {
@@ -299,12 +256,27 @@ struct SongRow: View {
                 } label: {
                     swipeActionLabel(
                         title: "歌单",
-                        systemImage: "text.badge.plus",
+                        systemImage: "music.note.list",
                         color: Color(hex: 0x5B657A)
                     )
                 }
                 .disabled(needsRelink)
                 .accessibilityLabel("加入歌单")
+            }
+
+            if let playlist = removablePlaylist {
+                Button(role: .destructive) {
+                    Haptics.tap()
+                    Task { await model.remove(song, from: playlist) }
+                    closeSwipeActions()
+                } label: {
+                    swipeActionLabel(
+                        title: "移除",
+                        systemImage: "minus.circle.fill",
+                        color: Color(hex: 0xC0392B)
+                    )
+                }
+                .accessibilityLabel("从歌单移除")
             }
         }
         .buttonStyle(.plain)
@@ -324,8 +296,17 @@ struct SongRow: View {
         .contentShape(Rectangle())
     }
 
+    private var removablePlaylist: Playlist? {
+        guard let playlistID,
+              let playlist = model.playlist(withID: playlistID),
+              playlist.isLocal else { return nil }
+        return playlist
+    }
+
     private var availableSwipeWidth: CGFloat {
-        let actionCount = model.localPlaylists.isEmpty ? 2 : 3
+        var actionCount = 2
+        if !model.localPlaylists.isEmpty { actionCount += 1 }
+        if removablePlaylist != nil { actionCount += 1 }
         return CGFloat(actionCount) * swipeActionWidth
     }
 

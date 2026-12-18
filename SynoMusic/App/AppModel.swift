@@ -1195,12 +1195,6 @@ final class AppModel {
         await toggleFavorite(song)
     }
 
-    func addToQueue(_ songs: [Song]) {
-        guard !songs.isEmpty else { return }
-        player.addToQueue(songs)
-        showToast("已加入播放队列（\(songs.count) 首）", icon: "text.badge.plus")
-    }
-
     func playNext(_ song: Song) {
         if player.currentSong == nil {
             play(song)
