@@ -185,9 +185,9 @@ public actor SynologyClient {
             version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
             parameters: [
                 "offset": "0",
-                "limit": "-1",
+                "limit": "100000",
                 "additional": "song_tag,song_audio,song_rating",
-                "library": configuration?.library ?? "shared"
+                "library": "all"
             ]
         )
     }
@@ -200,9 +200,9 @@ public actor SynologyClient {
             parameters: [
                 "id": id,
                 "offset": "0",
-                "limit": "-1",
-                "additional": "song_tag,song_audio,song_rating",
-                "library": configuration?.library ?? "shared"
+                "limit": "100000",
+                "additional": "songs,songs_song_tag,songs_song_audio",
+                "library": "all"
             ]
         )
     }
@@ -216,7 +216,9 @@ public actor SynologyClient {
             version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
             parameters: [
                 "name": name,
-                "library": configuration?.library ?? "shared"
+                // 创建的是个人歌单：Audio Station 用 library 区分个人歌单与群组歌单，
+                // 传用户的音乐库选项（shared）会被服务端以 105 无权限拒绝。
+                "library": "personal"
             ],
             httpMethod: .post
             )
@@ -243,7 +245,7 @@ public actor SynologyClient {
                 api: AudioStationAPI.playlist,
                 method: "rename",
                 version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
-                parameters: ["id": id, "name": name],
+                parameters: ["id": id, "new_name": name],
                 httpMethod: .post
             )
             try await replacePlaylistSongs(id: id, songIDs: songIDs)
@@ -275,16 +277,17 @@ public actor SynologyClient {
     }
 
     private func replacePlaylistSongs(id: String, songIDs: [String]) async throws {
-        let current = try await fetchPlaylistSongs(id: id)
-        let currentCount = SynologyParser.parsePlaylistSongs(current).count
+        // updatesongs 的完整替换语义：从第 0 首开始，limit=-1 表示一直到末尾，
+        // 用 songs 里的歌曲 id 顺序整体替换整个歌单；library 必须是 personal。
         _ = try await requestData(
             api: AudioStationAPI.playlist,
             method: "updatesongs",
             version: resolvedVersion(AudioStationDefaults.playlistVersion, for: AudioStationAPI.playlist),
             parameters: [
                 "id": id,
-                "offset": currentCount == 0 ? "-1" : "0",
-                "limit": String(currentCount),
+                "library": "personal",
+                "offset": "0",
+                "limit": "-1",
                 "songs": songIDs.joined(separator: ",")
             ],
             httpMethod: .post

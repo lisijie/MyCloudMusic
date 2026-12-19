@@ -243,9 +243,9 @@ struct SongRow: View {
             .disabled(needsRelink)
             .accessibilityLabel("Play next")
 
-            if !model.localPlaylists.isEmpty {
+            if !model.editablePlaylists.isEmpty {
                 Menu {
-                    ForEach(model.localPlaylists) { playlist in
+                    ForEach(model.editablePlaylists) { playlist in
                         Button {
                             Task { await model.add(song, to: playlist) }
                             closeSwipeActions()
@@ -299,13 +299,13 @@ struct SongRow: View {
     private var removablePlaylist: Playlist? {
         guard let playlistID,
               let playlist = model.playlist(withID: playlistID),
-              playlist.isLocal else { return nil }
+              playlist.isEditable else { return nil }
         return playlist
     }
 
     private var availableSwipeWidth: CGFloat {
         var actionCount = 2
-        if !model.localPlaylists.isEmpty { actionCount += 1 }
+        if !model.editablePlaylists.isEmpty { actionCount += 1 }
         if removablePlaylist != nil { actionCount += 1 }
         return CGFloat(actionCount) * swipeActionWidth
     }

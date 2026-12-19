@@ -256,18 +256,22 @@ struct PlaylistDetailView: View {
         currentPlaylist.isLocal
     }
 
+    private var canEdit: Bool {
+        currentPlaylist.isEditable
+    }
+
     private var displaySongs: [Song] {
         if playlist.isFavorites {
             return model.favorites
         }
-        if isLocal, let cached = model.playlistSongsCache[currentPlaylist.id] {
+        if let cached = model.playlistSongsCache[currentPlaylist.id] {
             return cached
         }
         return songs
     }
 
     private var playableSongs: [Song] {
-        displaySongs.filter { !model.needsPlaylistRelink($0, playlistID: isLocal ? currentPlaylist.id : nil) }
+        displaySongs.filter { !model.needsPlaylistRelink($0, playlistID: canEdit ? currentPlaylist.id : nil) }
     }
 
     var body: some View {
@@ -291,11 +295,11 @@ struct PlaylistDetailView: View {
                         title: "This playlist has no songs yet",
                         message: playlist.isFavorites
                             ? "Add favorites from a song menu or the player to collect the songs you love here."
-                            : isLocal
+                            : canEdit
                                 ? "Select some songs from your library to build your own playback order."
                                 : "After you add songs to this playlist in Synology Audio Station, re-enter it to see them.",
-                        actionTitle: isLocal ? "Add Songs" : nil,
-                        action: isLocal ? { isAddingTracks = true } : nil
+                        actionTitle: canEdit ? "Add Songs" : nil,
+                        action: canEdit ? { isAddingTracks = true } : nil
                     )
                 } else {
                     songList
@@ -327,7 +331,9 @@ struct PlaylistDetailView: View {
                 Task { await model.renamePlaylist(currentPlaylist, to: name) }
             }
         } message: {
-            Text("The new name is only saved on this device.")
+            Text(isLocal
+                ? "The new name is only saved on this device."
+                : "The new name will sync to Synology.")
         }
         .confirmationDialog(
             "Delete “\(currentPlaylist.displayName)”?",
@@ -345,7 +351,9 @@ struct PlaylistDetailView: View {
         } message: {
             Text(model.connection.isDemo
                 ? "Only the demo playlist will be deleted; songs will not be affected."
-                : "When you have write permission, deletions sync to Synology; without permission, only the on-device copy is deleted. Song files are not affected.")
+                : isLocal
+                    ? "When you have write permission, deletions sync to Synology; without permission, only the on-device copy is deleted. Song files are not affected."
+                    : "The playlist will be deleted from Synology Audio Station. Song files are not affected.")
         }
     }
 
@@ -407,7 +415,7 @@ struct PlaylistDetailView: View {
                 model.playAll(playableSongs, shuffled: true)
             }
             .disabled(playableSongs.isEmpty)
-            if isLocal {
+            if canEdit {
                 Button {
                     isAddingTracks = true
                 } label: {
@@ -430,7 +438,7 @@ struct PlaylistDetailView: View {
                     Label("Shuffle", systemImage: "shuffle")
                 }
                 .disabled(playableSongs.isEmpty)
-                if isLocal {
+                if canEdit {
                     Divider()
                     Button {
                         isAddingTracks = true
@@ -465,7 +473,7 @@ struct PlaylistDetailView: View {
             songs: displaySongs,
             context: playableSongs,
             showAlbum: true,
-            playlistID: isLocal ? currentPlaylist.id : nil
+            playlistID: canEdit ? currentPlaylist.id : nil
         )
     }
 

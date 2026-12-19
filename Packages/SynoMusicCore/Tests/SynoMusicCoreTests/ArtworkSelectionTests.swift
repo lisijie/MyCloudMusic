@@ -99,4 +99,15 @@ final class ArtworkSelectionTests: XCTestCase {
 
         XCTAssertEqual(picks.map(\.id), ["1", "2"])
     }
+
+    func testPlaylistEditabilityCoversLocalAndNormalRemotePlaylists() {
+        func playlist(_ id: String, _ kind: Playlist.Kind) -> Playlist {
+            Playlist(id: id, name: id, songCount: 0, kind: kind)
+        }
+        XCTAssertTrue(playlist("local", .local).isEditable)
+        XCTAssertTrue(playlist("normal", .normal).isEditable)
+        XCTAssertFalse(playlist("smart", .smart).isEditable)
+        XCTAssertFalse(playlist("favorites", .favorites).isEditable)
+        XCTAssertFalse(playlist("demo", .demo).isEditable)
+    }
 }

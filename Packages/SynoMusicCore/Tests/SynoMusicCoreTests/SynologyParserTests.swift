@@ -117,6 +117,20 @@ final class SynologyParserTests: XCTestCase {
         XCTAssertEqual(songs.first?.title, "夜航")
     }
 
+    func testParsesSongsFromPlaylistGetInfoPlaylistsAdditional() throws {
+        let json = """
+        {"success":true,"data":{"playlists":[{"id":"playlist_personal_normal/14","name":"谢霆锋精选",
+          "additional":{"songs":[
+            {"id":"music_1","title":"夜航","additional":{"song_tag":{"artist":"晚风电台"}}},
+            {"id":"music_2","title":"雨后森林"}
+          ]}}],"offset":0,"total":1}}
+        """
+        let songs = SynologyParser.parsePlaylistSongs(try payload(json))
+        XCTAssertEqual(songs.map(\.id), ["music_1", "music_2"])
+        XCTAssertEqual(songs.first?.title, "夜航")
+        XCTAssertEqual(songs.first?.artist, "晚风电台")
+    }
+
     func testParsesLyrics() throws {
         let data = try payload(#"{"success":true,"data":{"lyrics":"[00:01.00]hello"}}"#)
         XCTAssertEqual(SynologyParser.parseLyrics(from: data), "[00:01.00]hello")

@@ -69,7 +69,9 @@ struct PlaylistsView: View {
         } message: {
             Text(model.connection.isDemo
                 ? "Only the demo playlist will be deleted; songs will not be affected."
-                : "When you have write permission, deletions sync to Synology; without permission, only the on-device copy is deleted. Song files are not affected.")
+                : pendingDeletion?.isLocal == false
+                    ? "The playlist will be deleted from Synology Audio Station. Song files are not affected."
+                    : "When you have write permission, deletions sync to Synology; without permission, only the on-device copy is deleted. Song files are not affected.")
         }
     }
 
@@ -210,7 +212,7 @@ struct PlaylistsView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
-                            if playlist.isLocal {
+                            if playlist.isEditable {
                                 Button(role: .destructive) {
                                     pendingDeletion = playlist
                                     isConfirmingDelete = true

@@ -891,7 +891,8 @@ final class AppModel {
     }
 
     func needsPlaylistRelink(_ song: Song, playlistID: String?) -> Bool {
-        guard playlistID != nil, let verifiedLibrarySongIDs else { return false }
+        guard let playlistID, let playlist = playlist(withID: playlistID), playlist.isLocal,
+              let verifiedLibrarySongIDs else { return false }
         return !verifiedLibrarySongIDs.contains(song.id)
     }
 
@@ -1020,13 +1021,18 @@ final class AppModel {
     }
 
     func renamePlaylist(_ playlist: Playlist, to rawName: String) async {
-        guard playlist.isLocal else {
+        guard playlist.isEditable else {
             showToast(String(localized: "Edit Audio Station playlists in Synology"), icon: "lock.fill")
             return
         }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             showToast(String(localized: "Playlist name cannot be empty"), icon: "music.note.list")
+            return
+        }
+
+        if !playlist.isLocal {
+            await renameRemotePlaylist(playlist, to: name)
             return
         }
 
@@ -1045,11 +1051,49 @@ final class AppModel {
         }
     }
 
+    /// 重命名 Audio Station 歌单。先取到当前歌曲列表，再用 rename + updatesongs 整体写回。
+    private func renameRemotePlaylist(_ playlist: Playlist, to name: String) async {
+        guard let service = await router.current() else { return }
+        let songs: [Song]
+        do {
+            songs = try await service.fetchPlaylistSongs(id: playlist.id)
+            playlistSongsCache[playlist.id] = songs
+        } catch {
+            showToast(String(localized: "Rename failed: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
+            return
+        }
+        do {
+            try await service.replacePlaylist(id: playlist.id, named: name, songIDs: songs.map(\.id))
+            if let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
+                library.playlists[index].name = name
+            }
+            try? await database.saveLibrary(library)
+            showToast(String(localized: "Playlist renamed"), icon: "pencil")
+        } catch {
+            showToast(String(localized: "Rename failed: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
+        }
+    }
+
     @discardableResult
     func deletePlaylist(_ playlist: Playlist) async -> Bool {
-        guard playlist.isLocal else {
+        guard playlist.isEditable else {
             showToast(String(localized: "Delete Audio Station playlists in Synology"), icon: "lock.fill")
             return false
+        }
+
+        if !playlist.isLocal {
+            guard let service = await router.current() else { return false }
+            do {
+                try await service.deletePlaylist(id: playlist.id)
+                library.playlists.removeAll { $0.id == playlist.id }
+                playlistSongsCache.removeValue(forKey: playlist.id)
+                try? await database.saveLibrary(library)
+                showToast(String(localized: "Deleted “\(playlist.displayName)”"), icon: "trash")
+                return true
+            } catch {
+                showToast(String(localized: "Failed to delete playlist: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
+                return false
+            }
         }
 
         let generation = syncGeneration
@@ -1069,13 +1113,43 @@ final class AppModel {
 
     @discardableResult
     func add(_ song: Song, to playlist: Playlist) async -> Bool {
-        guard playlist.isLocal else {
+        guard playlist.isEditable else {
             showToast(String(localized: "Audio Station playlists are read-only; add songs in Synology"), icon: "lock.fill")
             return false
         }
         if playlistSongsCache[playlist.id]?.contains(where: { $0.id == song.id }) == true {
             showToast(String(localized: "This song is already in the playlist"), icon: "checkmark.circle")
             return false
+        }
+
+        if !playlist.isLocal {
+            guard let service = await router.current() else { return false }
+            let currentSongs: [Song]
+            do {
+                currentSongs = try await service.fetchPlaylistSongs(id: playlist.id)
+            } catch {
+                showToast(String(localized: "Failed to add songs: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
+                return false
+            }
+            guard !currentSongs.contains(where: { $0.id == song.id }) else {
+                showToast(String(localized: "This song is already in the playlist"), icon: "checkmark.circle")
+                return false
+            }
+            let updatedSongs = currentSongs + [song]
+            do {
+                try await service.updatePlaylistSongs(id: playlist.id, songIDs: updatedSongs.map(\.id))
+                playlistSongsCache[playlist.id] = updatedSongs
+                if let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
+                    library.playlists[index].songCount = updatedSongs.count
+                }
+                try? await database.saveLibrary(library)
+                try? await database.savePlaylistSongs(playlistID: playlist.id, songs: updatedSongs)
+                showToast(String(localized: "Added to “\(playlist.displayName)”"), icon: "text.badge.plus")
+                return true
+            } catch {
+                showToast(String(localized: "Failed to add songs: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
+                return false
+            }
         }
 
         let generation = syncGeneration
@@ -1114,9 +1188,36 @@ final class AppModel {
 
     @discardableResult
     func remove(_ song: Song, from playlist: Playlist) async -> Bool {
-        guard playlist.isLocal else {
+        guard playlist.isEditable else {
             showToast(String(localized: "Audio Station playlists are read-only"), icon: "lock.fill")
             return false
+        }
+
+        if !playlist.isLocal {
+            guard let service = await router.current() else { return false }
+            let currentSongs: [Song]
+            do {
+                currentSongs = try await service.fetchPlaylistSongs(id: playlist.id)
+            } catch {
+                showToast(String(localized: "Couldn't remove song: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
+                return false
+            }
+            let updatedSongs = currentSongs.filter { $0.id != song.id }
+            guard updatedSongs.count != currentSongs.count else { return false }
+            do {
+                try await service.updatePlaylistSongs(id: playlist.id, songIDs: updatedSongs.map(\.id))
+                playlistSongsCache[playlist.id] = updatedSongs
+                if let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
+                    library.playlists[index].songCount = updatedSongs.count
+                }
+                try? await database.saveLibrary(library)
+                try? await database.savePlaylistSongs(playlistID: playlist.id, songs: updatedSongs)
+                showToast(String(localized: "Removed from Playlist"), icon: "minus.circle")
+                return true
+            } catch {
+                showToast(String(localized: "Couldn't remove song: \(error.localizedDescription)"), icon: "exclamationmark.triangle.fill")
+                return false
+            }
         }
 
         let generation = syncGeneration
@@ -1167,8 +1268,10 @@ final class AppModel {
             syncedPlaylistIDs = remoteIDs
             if let synologyError = error as? SynologyError, synologyError == .playlistWritePermissionDenied {
                 playlistWriteDeniedNamespace = namespace
+                let message = String(localized: "The current account doesn't have permission to write playlists, so this was saved on this device only")
+                syncError = message
                 if notifyFailure {
-                    showToast(String(localized: "The current account doesn't have permission to write playlists, so this was saved on this device only"), icon: "internaldrive")
+                    showToast(message, icon: "internaldrive")
                 }
                 return
             }
@@ -1557,6 +1660,11 @@ final class AppModel {
     var artists: [Artist] { summary.artists }
     var playlists: [Playlist] {
         localPlaylists + library.playlists.filter { !syncedPlaylistIDs.contains($0.id) }
+    }
+
+    /// 可以在 App 内编辑的歌单：本地歌单 + 普通 Audio Station 歌单。
+    var editablePlaylists: [Playlist] {
+        playlists.filter(\.isEditable)
     }
 
     var favoritesPlaylist: Playlist {

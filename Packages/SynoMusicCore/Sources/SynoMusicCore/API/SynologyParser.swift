@@ -40,19 +40,32 @@ public enum SynologyParser {
     }
 
     public static func parseSongs(_ data: JSONPayload) -> [Song] {
-        var containers: [JSONPayload] = [data]
-        if let playlist = data["playlist"] { containers.append(playlist) }
-        if let result = data["result"] { containers.append(result) }
+        func songs(in container: JSONPayload) -> [JSONPayload]? {
+            if let array = container["songs"]?.array { return array }
+            if let array = container["song"]?.array { return array }
+            if let array = container["additional"]?["songs"]?.array { return array }
+            if let array = container["additional"]?["song"]?.array { return array }
+            return nil
+        }
 
         var rawSongs: [JSONPayload] = []
-        for container in containers {
-            if let array = container["songs"]?.array {
-                rawSongs = array
-                break
+        if let found = songs(in: data) {
+            rawSongs = found
+        }
+        if rawSongs.isEmpty {
+            for key in ["playlist", "result"] {
+                if let container = data[key], let found = songs(in: container) {
+                    rawSongs = found
+                    break
+                }
             }
-            if let array = container["song"]?.array {
-                rawSongs = array
-                break
+        }
+        if rawSongs.isEmpty, let playlists = data["playlists"]?.array {
+            for playlist in playlists {
+                if let found = songs(in: playlist) {
+                    rawSongs = found
+                    break
+                }
             }
         }
         if rawSongs.isEmpty, let array = data.array {

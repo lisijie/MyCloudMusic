@@ -191,3 +191,38 @@ scopes: demo|4 (favorites), demo|6 (recent)
 - 迷你播放条和 tab bar 一起参与 `RootView` 顶层 `VStack` 布局（不再以浮层盖在页面上），有播放条时页面可用高度自动让出播放条空间，滚动到底部时最后一行位于播放条上方。`testLastSongClearsBottomChromeWithMiniPlayer` 增加了 `lastSong.maxY <= miniPlayerPlay.minY` 断言；`testLastSongClearsBottomChromeWithMiniPlayer` 与 `testLastSongClearsBottomChromeWhenScrolledToBottom` 均在 iPhone 18 Pro（iOS 27.3）模拟器通过。
 - 首页截图确认：搜索按钮右侧不再有按钮，拼贴的 4 张封面来自 4 个不同专辑（`夜航` / `雨后森林` / `Midnight Drive` / `纸飞机`）。
 - 说明：`testDemoBrowsePlayAndManage` 在干净 HEAD（3be6187）上同样失败于 `songRow-demo-7` 匹配到多个元素，为既有问题，与本次改动无关。
+
+## 12. 群晖歌单同步修复（真机）
+
+- 真机：iPhone 15 Pro（iPhone16,1，iOS 26.7），已登录群晖账号 jesse（QuickConnect ID `jesseds218`）。
+- 从设备的 `music.sqlite3` 看到本地歌单「谢霆锋精选」有 27 首歌，但 `local_playlist_sync` 为空；随后在设备上抓取到 `createPlaylist` 请求返回 `api(code: 105, "没有权限访问该内容…")`。
+- 真机参数探测：`method=create` 带 `library=shared` 或使用 GET 都返回 105；不带 `library` 或带 `library=personal` 则创建成功并返回 `playlist_personal_normal/<id>`。原因是 `createPlaylist` 把用户的音乐库选项（shared/personal）误当成了歌单类型。
+- 修复：创建个人歌单时固定传 `library=personal`（代码中有中文注释说明）。修复后在真机上同步成功：创建返回 id，`updatePlaylistSongs` 成功，`local_playlist_sync` 写入了远端 id 与 synced_at，再次同步不会重复创建。
+- 说明：调试期间在 NAS 上创建过 `Probe-*`、`P2-*` 测试歌单并调用过删除接口；若 Audio Station 中仍能看到，请手动删除。
+- 调试末尾 QuickConnect 的 `get_server_info` 返回 errno 4（「找不到该 QuickConnect ID」），暂时无法再次连接；排查代码已全部移除，仅保留上述参数修复。Core 单元测试 140 项通过，真机构建成功。
+
+## 13. 远程歌单可编辑（Audio Station）
+
+- 核心模型新增 `Playlist.isEditable`：本地歌单、普通 Audio Station 歌单可编辑；智能歌单、收藏、演示歌单保持只读。
+- `AppModel` 的 `add` / `remove` / `renamePlaylist` / `deletePlaylist` 增加远端分支：先拉取最新的 `fetchPlaylistSongs`，再调用 `updatePlaylistSongs` / `replacePlaylist` / `deletePlaylist`；成功后同步更新 `library.playlists` 的计数、`playlistSongsCache` 和 SQLite 缓存，界面即时刷新。
+- `PlaylistDetailView` 的「+ 添加歌曲」、重命名、删除菜单不再只对本地歌单显示；`SongRow` 的「添加到歌单」菜单和左滑「从歌单移除」也覆盖可编辑的 Audio Station 歌单；`PlaylistsView` 列表长按删除同样覆盖远程歌单。
+- 本地化新增 2 条 App Catalog key（共 377 条），六种语言均已补齐，`check_localizations.py` 通过；新增 `Playlist.isEditable` 单元测试，Core 141 项通过；模拟器 Debug 构建成功。
+- 顺带修复：`synchronizeLocalPlaylists` 捕获 `playlistWritePermissionDenied` 时也会写入 `syncError`，首页的同步横幅能看到失败原因（此前只有手动操作时的 toast）。
+- 真机测试：当时 QuickConnect 的 `get_server_info` 返回 errno 4，无法连接；后续连上后的验证见第 14 节。
+
+## 14. 歌单同步 / 远程歌单编辑失败的接口参数修正（真机）
+
+真机连上后抓取日志发现，除了 `create` 的 `library` 之外，Audio Station Playlist 接口还有多处参数与真实服务端不一致：
+
+- `fetchPlaylists`（list）：`library` 应为 `all`、`limit` 应为正数（100000）。原来的 `library=shared` + `limit=-1` 返回的是旧的 6 条歌单缓存（新建的歌单看不到、已删的歌单仍出现，所以「删除失败」）。
+- `fetchPlaylistSongs`（getinfo）：必须传 `library=all`、`limit=100000`、`additional=songs,songs_song_tag,songs_song_audio`，歌曲在响应 `data.playlists[0].additional.songs` 里；原来的 additional 不包含 `songs` → 永远解析出 0 首，后续替换歌曲时 `currentCount=0` → `offset=-1` 被服务端以 411 拒绝。
+- `updatesongs`（整表替换）：必须带 `library=personal`、`offset=0`、`limit=-1`。之前不带 `library` 时接口返回「成功」但什么也没改；带 `offset=-1` 则返回 411。
+- `rename` 的参数名是 `new_name`（不是 `name`）。
+- 同名歌单再次 `create` 会被拒（406）。所以同步时会先在远端查找同名且尚未绑定的普通歌单，找到就认领（bind）并把本地歌曲写回去，避免重复创建失败。
+- 以上参数与开源实现 Trackhop 的 `SynologyProvider` 中写歌单的调用一致。
+
+真机验证（iPhone 15 Pro，iOS 26.7）：
+- 同步成功：`synchronizeLocalPlaylists` 返回 `playlist_personal_normal/14`，`fetchPlaylistSongs` 读回 **27 首**，`local_playlist_sync` 写入了远端 id + synced_at。
+- 删除远端歌单成功：删除 `playlist_personal_normal/12`（`Probe-…`）后，列表只剩「谢霆锋精选」。
+- 调试产生的 `Probe-*` / `P2-*` / `PSDup-*` / `PSProbe-*` 测试歌单已被清掉，NAS 上只余「谢霆锋精选」。
+- Core 142 项测试通过（新增 getinfo `playlists[].additional.songs` 解析测试），模拟器与真机 Debug 构建成功。

@@ -92,6 +92,9 @@ public struct Playlist: Identifiable, Codable, Hashable, Sendable {
 
     public var isFavorites: Bool { kind == .favorites }
     public var isLocal: Bool { kind == .local }
+    /// 是否支持在 App 内编辑（添加/移除歌曲、重命名、删除）。
+    /// 本地歌单与普通的 Audio Station 歌单可编辑；智能歌单、收藏和演示歌单仍只读。
+    public var isEditable: Bool { isLocal || kind == .normal }
     public var displayName: String { name.isEmpty ? String(localized: "Untitled Playlist", bundle: .module, locale: AppLocalization.locale(for: .module)) : name }
 }
 

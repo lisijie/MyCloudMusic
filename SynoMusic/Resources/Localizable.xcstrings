@@ -13200,6 +13200,74 @@
           }
         }
       }
+    },
+    "The new name will sync to Synology.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的名称会同步到群晖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的名稱會同步到群暉。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい名前は Synology に同期されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 이름이 Synology에 동기화됩니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El nuevo nombre se sincronizará con Synology."
+          }
+        }
+      }
+    },
+    "The playlist will be deleted from Synology Audio Station. Song files are not affected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该歌单会从群晖 Audio Station 中删除，不会影响歌曲文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該歌單會從群暉 Audio Station 中刪除，不會影響歌曲檔案。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプレイリストは Synology Audio Station から削除されます。曲ファイルには影響しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 재생목록이 Synology Audio Station에서 삭제됩니다. 곡 파일에는 영향이 없습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista se eliminará de Synology Audio Station. Los archivos de canciones no se verán afectados."
+          }
+        }
+      }
     }
   },
   "version": "1.3"

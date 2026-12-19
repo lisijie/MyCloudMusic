@@ -882,25 +882,54 @@ public actor MusicDatabase {
                     )
                 } else {
                     try claimLocalPlaylistOwner(localID: snapshot.localID, namespace: namespace)
-                    let remoteID = try await service.createPlaylist(
-                        named: snapshot.name,
-                        songIDs: []
-                    )
-                    try bindLocalPlaylist(
-                        localID: snapshot.localID,
-                        scope: scope,
-                        namespace: namespace,
-                        remoteID: remoteID,
-                        name: snapshot.name
-                    )
-                    try await service.updatePlaylistSongs(id: remoteID, songIDs: snapshot.songIDs)
-                    try markLocalPlaylistSynced(
-                        localID: snapshot.localID,
-                        namespace: namespace,
-                        remoteID: remoteID,
-                        snapshotName: snapshot.name,
-                        snapshotDate: snapshot.updatedAt
-                    )
+                    // Audio Station 会拒绝用同名歌单再次创建（错误 406）。
+                    // 如果远端已经有同名且未被其他本地歌单占用的普通歌单
+                    // （例如上次创建成功但本地还没记下绑定），直接认领它继续同步，
+                    // 并把歌曲列表以本地为准写回去。
+                    let linkedRemoteIDs = try localPlaylistRemoteIDs(scope: scope, namespace: namespace)
+                    let existingRemote = try? await service.fetchPlaylists()
+                    if let existing = existingRemote?.first(where: {
+                        $0.kind == .normal
+                            && $0.name == snapshot.name
+                            && !linkedRemoteIDs.contains($0.id)
+                    }) {
+                        let remoteID = existing.id
+                        try bindLocalPlaylist(
+                            localID: snapshot.localID,
+                            scope: scope,
+                            namespace: namespace,
+                            remoteID: remoteID,
+                            name: snapshot.name
+                        )
+                        try await service.updatePlaylistSongs(id: remoteID, songIDs: snapshot.songIDs)
+                        try markLocalPlaylistSynced(
+                            localID: snapshot.localID,
+                            namespace: namespace,
+                            remoteID: remoteID,
+                            snapshotName: snapshot.name,
+                            snapshotDate: snapshot.updatedAt
+                        )
+                    } else {
+                        let remoteID = try await service.createPlaylist(
+                            named: snapshot.name,
+                            songIDs: []
+                        )
+                        try bindLocalPlaylist(
+                            localID: snapshot.localID,
+                            scope: scope,
+                            namespace: namespace,
+                            remoteID: remoteID,
+                            name: snapshot.name
+                        )
+                        try await service.updatePlaylistSongs(id: remoteID, songIDs: snapshot.songIDs)
+                        try markLocalPlaylistSynced(
+                            localID: snapshot.localID,
+                            namespace: namespace,
+                            remoteID: remoteID,
+                            snapshotName: snapshot.name,
+                            snapshotDate: snapshot.updatedAt
+                        )
+                    }
                 }
             } catch {
                 if isPlaylistWritePermissionDenied(error) { throw error }
