@@ -4,13 +4,12 @@ import SynoMusicCore
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.locale) private var locale
     @State private var showAllAlbums = false
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
-                header
+                HomeHeader()
 
                 if model.connection.isDemo {
                     demoBanner
@@ -20,27 +19,14 @@ struct HomeView: View {
 
                 if model.hasLibrary {
                     VStack(spacing: 12) {
-                        libraryCard
-                        quickActions
+                        HomeLibraryCard()
+                        HomeQuickActions()
                     }
-                    recentSection
-                    if !model.recentlyAdded.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionHeader(title: "Recently Added", actionTitle: "Play all", actionIcon: "play.fill") {
-                                model.playAll(model.recentlyAdded)
-                            }
-                            SongList(
-                                songs: model.recentlyAdded,
-                                context: model.recentlyAdded,
-                                showsIndex: false,
-                                showAlbum: true,
-                                showDuration: false
-                            )
-                        }
-                    }
-                    playlistSection
-                    albumSection
-                    artistSection
+                    HomeRecentlyPlayed()
+                    HomeRecentlyAdded()
+                    HomePlaylists()
+                    HomeAlbums(showAllAlbums: $showAllAlbums)
+                    HomeArtists()
                 } else {
                     emptyLibrary
                 }
@@ -60,7 +46,68 @@ struct HomeView: View {
         }
     }
 
-    private var header: some View {
+    private var demoBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(AppTheme.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Demo mode active")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryText(scheme))
+                Text("Original sample music, no NAS required")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AppTheme.secondaryText(scheme))
+            }
+            Spacer()
+            Button("Connect to NAS") {
+                model.showLogin = true
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(AppTheme.accent)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            LinearGradient(
+                colors: [AppTheme.accent.opacity(0.10), AppTheme.accent.opacity(0.04)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var emptyLibrary: some View {
+        VStack(spacing: 14) {
+            if model.connection.isConnected || model.connection.isDemo {
+                EmptyStateView(
+                    icon: "music.note.tv",
+                    title: "Your music library is still empty",
+                    message: "Add music to a shared folder in Audio Station, or tap Resync below.",
+                    actionTitle: "Resync",
+                    action: { Task { await model.refresh() } }
+                )
+            } else {
+                EmptyStateView(
+                    icon: "externaldrive.connected.to.line.below",
+                    title: "Your music library is not connected",
+                    message: "Connect to your Synology NAS to see songs, playlists, and artists here.",
+                    actionTitle: "Connect to NAS",
+                    action: { model.showLogin = true }
+                )
+            }
+        }
+        .padding(.top, 10)
+    }
+}
+
+private struct HomeHeader: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var locale
+
+    var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
@@ -99,39 +146,21 @@ struct HomeView: View {
         }
     }
 
-    private var demoBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(AppTheme.accent)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Demo mode active")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppTheme.primaryText(scheme))
-                Text("Original sample music, no NAS required")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
-            }
-            Spacer()
-            Button("Connect to NAS") {
-                model.showLogin = true
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(AppTheme.accent)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(
-            LinearGradient(
-                colors: [AppTheme.accent.opacity(0.10), AppTheme.accent.opacity(0.04)],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
+    private var dateLine: String {
+        Date().formatted(
+            .dateTime
+                .weekday(.wide)
+                .month(.abbreviated)
+                .day()
+                .locale(locale)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
+}
 
-    private var libraryCard: some View {
+private struct HomeLibraryCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
         Button {
             Haptics.tap()
             model.shuffleAll()
@@ -180,7 +209,8 @@ struct HomeView: View {
     }
 
     private var coverCollage: some View {
-        Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+        let collageSongs = model.homeArtworkSongs
+        return Grid(horizontalSpacing: 2, verticalSpacing: 2) {
             ForEach(0..<2) { row in
                 GridRow {
                     ForEach(0..<2) { column in
@@ -200,12 +230,6 @@ struct HomeView: View {
         }
     }
 
-    /// 最多选取四首封面各不相同的歌曲，保证拼贴缩略图不重复；
-    /// 只有曲库仅有一张封面可用时才会重复。
-    private var collageSongs: [Song] {
-        model.songs.distinctArtworkSongs(limit: 4)
-    }
-
     private var collagePlaceholder: some View {
         Rectangle()
             .fill(.white.opacity(0.1))
@@ -214,8 +238,13 @@ struct HomeView: View {
                     .foregroundStyle(.white.opacity(0.5))
             }
     }
+}
 
-    private var quickActions: some View {
+private struct HomeQuickActions: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
         HStack(spacing: 12) {
             NavigationLink(value: Route.allSongs) {
                 libraryShortcut(icon: "music.note.list", title: "All songs", count: model.songs.count, color: .blue)
@@ -258,10 +287,57 @@ struct HomeView: View {
         .background(AppTheme.elevated(scheme))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
+}
 
-    private var playlistSection: some View {
+private struct HomeRecentlyPlayed: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !model.recentSongs.isEmpty {
+                SectionHeader(title: "Recently Played", actionTitle: "Play all", actionIcon: "play.fill") {
+                    model.playAll(model.recentSongs)
+                }
+                SongList(
+                    songs: Array(model.recentSongs.prefix(4)),
+                    context: model.recentSongs,
+                    showsIndex: false,
+                    showAlbum: true,
+                    showDuration: false
+                )
+            }
+        }
+    }
+}
+
+private struct HomeRecentlyAdded: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let songs = model.recentlyAdded
+        if !songs.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "Recently Added", actionTitle: "Play all", actionIcon: "play.fill") {
+                    model.playAll(songs)
+                }
+                SongList(
+                    songs: songs,
+                    context: songs,
+                    showsIndex: false,
+                    showAlbum: true,
+                    showDuration: false
+                )
+            }
+        }
+    }
+}
+
+private struct HomePlaylists: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "Recommended playlists", actionTitle: "All") {
+            SectionHeader(title: "Recommended playlists", actionTitle: "All") {
                 withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .playlists }
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -279,25 +355,13 @@ struct HomeView: View {
             .padding(.horizontal, -2)
         }
     }
+}
 
-    private var recentSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !model.recentSongs.isEmpty {
-                SectionHeader(title: "Recently Played", actionTitle: "Play all", actionIcon: "play.fill") {
-                    model.playAll(model.recentSongs)
-                }
-                SongList(
-                    songs: Array(model.recentSongs.prefix(4)),
-                    context: model.recentSongs,
-                    showsIndex: false,
-                    showAlbum: true,
-                    showDuration: false
-                )
-            }
-        }
-    }
+private struct HomeAlbums: View {
+    @Environment(AppModel.self) private var model
+    @Binding var showAllAlbums: Bool
 
-    private var albumSection: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !model.albums.isEmpty {
                 SectionHeader(
@@ -309,7 +373,7 @@ struct HomeView: View {
                 )
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(Array(model.albums.prefix(10))) { album in
+                        ForEach(model.albums.prefix(10)) { album in
                             NavigationLink(value: Route.album(album)) {
                                 AlbumCard(album: album, width: 128)
                             }
@@ -320,8 +384,12 @@ struct HomeView: View {
             }
         }
     }
+}
 
-    private var artistSection: some View {
+private struct HomeArtists: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !model.popularArtists.isEmpty {
                 SectionHeader(title: "Most played artists", subtitle: "Automatically organized based on your library", actionTitle: "All") {
@@ -329,7 +397,7 @@ struct HomeView: View {
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 16) {
-                        ForEach(Array(model.popularArtists.prefix(9))) { artist in
+                        ForEach(model.popularArtists.prefix(9)) { artist in
                             NavigationLink(value: Route.artist(artist)) {
                                 ArtistCircleCard(artist: artist, size: 64)
                             }
@@ -340,38 +408,5 @@ struct HomeView: View {
                 }
             }
         }
-    }
-
-    private var emptyLibrary: some View {
-        VStack(spacing: 14) {
-            if model.connection.isConnected || model.connection.isDemo {
-                EmptyStateView(
-                    icon: "music.note.tv",
-                    title: "Your music library is still empty",
-                    message: "Add music to a shared folder in Audio Station, or tap Resync below.",
-                    actionTitle: "Resync",
-                    action: { Task { await model.refresh() } }
-                )
-            } else {
-                EmptyStateView(
-                    icon: "externaldrive.connected.to.line.below",
-                    title: "Your music library is not connected",
-                    message: "Connect to your Synology NAS to see songs, playlists, and artists here.",
-                    actionTitle: "Connect to NAS",
-                    action: { model.showLogin = true }
-                )
-            }
-        }
-        .padding(.top, 10)
-    }
-
-    private var dateLine: String {
-        Date().formatted(
-            .dateTime
-                .weekday(.wide)
-                .month(.abbreviated)
-                .day()
-                .locale(locale)
-        )
     }
 }

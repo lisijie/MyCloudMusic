@@ -37,6 +37,20 @@ final class ArtworkSelectionTests: XCTestCase {
         XCTAssertEqual(Set(picks.map(\.artworkGroupKey)).count, 4)
     }
 
+    func testLibrarySummaryCachesHomeArtworkSongs() {
+        let songs = [
+            song(id: "1", album: "Night Flight"),
+            song(id: "2", album: "Night Flight"),
+            song(id: "3", album: "Forest"),
+            song(id: "4", album: "Midnight Drive"),
+            song(id: "5", album: "Paper Plane")
+        ]
+
+        let summary = LibrarySummary(MusicLibrary(songs: songs, playlists: []))
+
+        XCTAssertEqual(summary.homeArtworkSongs.map(\.id), ["1", "3", "4", "5"])
+    }
+
     func testDistinctArtworkSongsDoesNotRepeatWhenTwoOrThreeCoversExist() {
         let songs = [
             song(id: "1", album: "Night Flight"),

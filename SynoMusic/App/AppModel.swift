@@ -1681,6 +1681,7 @@ final class AppModel {
         [favoritesPlaylist] + playlists
     }
 
+    var homeArtworkSongs: [Song] { summary.homeArtworkSongs }
     var popularArtists: [Artist] { summary.popularArtists }
     var recentlyAdded: [Song] { summary.recentlyAdded }
 

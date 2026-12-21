@@ -181,9 +181,20 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Midnight Drive"].waitForExistence(timeout: 10))
     }
 
-    func testHomeAlbumRecommendationOpensAllAlbums() throws {
+    private func openHomeAlbums() {
         XCTAssertTrue(app.buttons["homeAllSongs"].waitForExistence(timeout: 20))
-        app.buttons["homeAllAlbums"].tap()
+        let button = app.buttons["homeAllAlbums"]
+        for _ in 0..<4 {
+            if button.exists && button.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(button.isHittable)
+        button.tap()
+    }
+
+    func testHomeAlbumRecommendationOpensAllAlbums() throws {
+        openHomeAlbums()
         XCTAssertTrue(app.navigationBars["All Albums"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["All music organized by album"].waitForExistence(timeout: 10))
     }
@@ -203,8 +214,7 @@ final class SynoMusicUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-reset", "-demo"] + englishLaunchArguments
         app.launch()
-        XCTAssertTrue(app.buttons["homeAllAlbums"].waitForExistence(timeout: 20))
-        app.buttons["homeAllAlbums"].tap()
+        openHomeAlbums()
         let album = app.buttons["allAlbum-夜航"]
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap()

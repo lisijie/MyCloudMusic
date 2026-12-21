@@ -53,10 +53,29 @@ struct ArtworkTile: View {
     var cornerRadius: CGFloat = 12
     var showsTitle: Bool = true
 
-    private var palette: ArtworkPalette { .palette(for: seed) }
-
     var body: some View {
+        Group {
+            if let image {
+                Color.clear.overlay {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            } else {
+                placeholder
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+        )
+        .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View {
         GeometryReader { geometry in
+            let palette = ArtworkPalette.palette(for: seed)
             let side = min(geometry.size.width, geometry.size.height)
             ZStack {
                 LinearGradient(
@@ -95,13 +114,7 @@ struct ArtworkTile: View {
                     .foregroundStyle(Color.white.opacity(0.20))
                     .offset(x: side * 0.26, y: -side * 0.26)
 
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                } else if showsTitle {
+                if showsTitle {
                     Text(monogram)
                         .font(.system(size: side * 0.30, weight: .bold, design: .rounded))
                         .foregroundStyle(Color.white.opacity(0.86))
@@ -112,12 +125,6 @@ struct ArtworkTile: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-        )
-        .accessibilityHidden(true)
     }
 
     private var monogram: String {
