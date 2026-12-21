@@ -54,10 +54,10 @@ struct VinylRecordView: View {
                 .fill(
                     LinearGradient(
                         colors: [
-                            .white.opacity(0.13),
-                            .white.opacity(0.02),
+                            .white.opacity(0.07),
+                            .white.opacity(0.015),
                             .clear,
-                            .black.opacity(0.16)
+                            .black.opacity(0.12)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -102,10 +102,11 @@ struct VinylRecordView: View {
                     )
                 )
 
-            // Grooves.
-            ForEach(Array(stride(from: 0.96, through: 0.54, by: -0.042)), id: \.self) { ratio in
+            // Fine, low-contrast grooves keep the record tactile without
+            // competing with the artwork label.
+            ForEach(Array(stride(from: 0.97, through: 0.57, by: -0.032)), id: \.self) { ratio in
                 Circle()
-                    .strokeBorder(Color.white.opacity(ratio > 0.9 ? 0.08 : 0.045), lineWidth: 0.6)
+                    .strokeBorder(Color.white.opacity(ratio > 0.9 ? 0.055 : 0.028), lineWidth: 0.45)
                     .frame(width: diameter * ratio, height: diameter * ratio)
             }
 
@@ -114,7 +115,7 @@ struct VinylRecordView: View {
                 .trim(from: 0.06, to: 0.34)
                 .stroke(
                     LinearGradient(
-                        colors: [.white.opacity(0.16), .clear],
+                        colors: [.white.opacity(0.09), .clear],
                         startPoint: .leading,
                         endPoint: .trailing
                     ),
@@ -126,7 +127,7 @@ struct VinylRecordView: View {
 
             Circle()
                 .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
-                .frame(width: diameter * 0.50, height: diameter * 0.50)
+                .frame(width: diameter * 0.66, height: diameter * 0.66)
 
             centerLabel
         }
@@ -144,7 +145,7 @@ struct VinylRecordView: View {
     }
 
     private var centerLabel: some View {
-        let labelSize = diameter * 0.47
+        let labelSize = diameter * 0.64
         return ZStack {
             SongLeadingArtwork(
                 song: song,
@@ -152,15 +153,15 @@ struct VinylRecordView: View {
             )
 
             Circle()
-                .strokeBorder(Color.black.opacity(0.35), lineWidth: diameter * 0.012)
-                .padding(-diameter * 0.018)
+                .strokeBorder(Color.black.opacity(0.42), lineWidth: diameter * 0.012)
+                .padding(-diameter * 0.012)
 
             Circle()
                 .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.7)
         }
         .frame(width: labelSize, height: labelSize)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Color.white.opacity(0.20), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .shadow(color: .black.opacity(0.42), radius: 10, y: 3)
     }
 }
