@@ -17,6 +17,7 @@ struct PlayerView: View {
     @State private var showLyrics = false
     @State private var showMoreMenu = false
     @State private var artwork: UIImage?
+    @State private var coverTint: Color?
     @State private var artworkSongID: String?
     @State private var trackTransitionDirection: CGFloat = 1
     @GestureState private var cardDragOffset: CGFloat = 0
@@ -170,8 +171,8 @@ struct PlayerView: View {
 
             LinearGradient(
                 colors: [
-                    Color(uiColor: palette.mid).opacity(0.55),
-                    Color(hex: 0x0D0D10),
+                    coverTint?.opacity(0.78) ?? Color(uiColor: palette.mid).opacity(0.55),
+                    coverTint?.opacity(0.32) ?? Color(hex: 0x0D0D10),
                     Color(hex: 0x050506)
                 ],
                 startPoint: .top,
@@ -184,11 +185,11 @@ struct PlayerView: View {
                     .scaledToFill()
                     .frame(width: size.width * 1.35, height: size.height * 1.35)
                     .blur(radius: 70)
-                    .opacity(0.36)
+                    .opacity(coverTint == nil ? 0.36 : 0.23)
             }
 
             Circle()
-                .fill(Color(uiColor: palette.start).opacity(0.18))
+                .fill((coverTint ?? Color(uiColor: palette.start)).opacity(0.18))
                 .frame(width: size.width * 1.1, height: size.width * 1.1)
                 .blur(radius: 90)
                 .offset(y: -size.height * 0.35)
@@ -566,17 +567,59 @@ struct PlayerView: View {
 
     private func loadArtwork() async {
         guard let song = model.player.currentSong else {
+            coverTint = nil
             artwork = nil
             artworkSongID = nil
             return
         }
         if artworkSongID != song.id {
+            coverTint = nil
             artwork = nil
             artworkSongID = song.id
         }
         let candidate = await model.artworkImage(for: song)
         guard !Task.isCancelled else { return }
-        artwork = candidate
+        let tint = candidate.flatMap(Self.dominantTint)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
+            coverTint = tint
+            artwork = candidate
+        }
+    }
+
+    private static func dominantTint(_ image: UIImage) -> Color? {
+        guard let source = image.cgImage else { return nil }
+        let side = 32
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        guard bytes.withUnsafeMutableBytes({ buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side,
+                bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+            else { return false }
+            context.interpolationQuality = .medium
+            context.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }) else { return nil }
+
+        // Group similar hues together, keeping grayscale covers neutral.
+        var bins = Array(repeating: SIMD4<Double>.zero, count: 25)
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            let alpha = Double(bytes[i + 3])
+            guard alpha >= 128 else { continue }
+            let rgb = SIMD3(Double(bytes[i]), Double(bytes[i+1]), Double(bytes[i+2])) / alpha
+            var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0
+            UIColor(red: rgb.x, green: rgb.y, blue: rgb.z, alpha: 1)
+                .getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
+            let index = saturation < 0.12 ? 24 : Int((hue * 24).rounded()) % 24
+            let weight = (0.12 + Double(saturation)) * max(0.08, Double(brightness))
+            bins[index] += SIMD4(rgb, 1) * weight
+        }
+        guard let best = bins.max(by: { $0.w < $1.w }), best.w > 0 else { return nil }
+        let rgb = best / best.w
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0
+        UIColor(red: rgb.x, green: rgb.y, blue: rgb.z, alpha: 1)
+            .getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
+        return Color(hue: hue, saturation: min(0.82, saturation),
+                     brightness: min(0.72, max(0.32, brightness)))
     }
 }
 
