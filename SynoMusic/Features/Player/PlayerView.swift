@@ -310,8 +310,8 @@ struct PlayerView: View {
         let distance = Self.trackSlideDistance
         let insertionX = trackTransitionDirection > 0 ? distance : -distance
         return .asymmetric(
-            insertion: .offset(x: insertionX),
-            removal: .offset(x: -insertionX)
+            insertion: .offset(x: insertionX).combined(with: .opacity),
+            removal: .offset(x: -insertionX).combined(with: .opacity)
         )
     }
 
@@ -321,7 +321,7 @@ struct PlayerView: View {
         let canSwitch = forward ? model.player.hasNext : model.player.hasPrevious
         guard canSwitch else { return }
         trackTransitionDirection = forward ? 1 : -1
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+        withAnimation(.spring(response: 0.62, dampingFraction: 0.92, blendDuration: 0.12)) {
             if forward {
                 model.player.next()
             } else {
