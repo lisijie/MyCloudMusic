@@ -314,15 +314,16 @@ private struct HomeRecentlyAdded: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let songs = model.recentlyAdded
-        if !songs.isEmpty {
+        let displaySongs = model.recentlyAdded
+        let playbackSongs = model.recentlyAddedForPlayback
+        if !displaySongs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title: "Recently Added", actionTitle: "Play all", actionIcon: "play.fill") {
-                    model.playAll(songs)
+                    model.playAll(playbackSongs)
                 }
                 SongList(
-                    songs: songs,
-                    context: songs,
+                    songs: displaySongs,
+                    context: displaySongs,
                     showsIndex: false,
                     showAlbum: true,
                     showDuration: false

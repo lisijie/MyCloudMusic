@@ -20,8 +20,8 @@ public struct LibrarySummary: Sendable {
             return $0.songCount > $1.songCount
         }
         let dated = library.songs.filter { $0.addedAt != nil }
-        recentlyAdded = dated.isEmpty ? Array(library.songs.suffix(6).reversed())
-            : Array(dated.sorted { ($0.addedAt ?? .distantPast) > ($1.addedAt ?? .distantPast) }.prefix(6))
+        recentlyAdded = dated.isEmpty ? Array(library.songs.suffix(4).reversed())
+            : Array(dated.sorted { ($0.addedAt ?? .distantPast) > ($1.addedAt ?? .distantPast) }.prefix(4))
         dailySongs = DailyMix.songs(from: library.songs, limit: 30)
         homeArtworkSongs = library.songs.distinctArtworkSongs(limit: 4)
         artworkSources = library.artworkSources(artists: artists, albums: albums)

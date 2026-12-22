@@ -1685,6 +1685,13 @@ final class AppModel {
     var popularArtists: [Artist] { summary.popularArtists }
     var recentlyAdded: [Song] { summary.recentlyAdded }
 
+    var recentlyAddedForPlayback: [Song] {
+        let dated = library.songs.filter { $0.addedAt != nil }
+        return dated.isEmpty
+            ? Array(library.songs.suffix(50).reversed())
+            : Array(dated.sorted { ($0.addedAt ?? .distantPast) > ($1.addedAt ?? .distantPast) }.prefix(50))
+    }
+
     var artistSections: [(key: String, artists: [Artist])] {
         let grouped = Dictionary(grouping: artists, by: \.sectionKey)
         let keys = grouped.keys.sorted { lhs, rhs in
