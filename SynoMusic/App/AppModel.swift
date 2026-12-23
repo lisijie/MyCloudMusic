@@ -107,6 +107,7 @@ final class AppModel {
     var favorites: [Song] = []
     var favoriteIDs: Set<String> = []
     var recentSongs: [Song] = []
+    var lastPlayedAt: Date?
     var cachedSongs: [Song] = []
     var localPlaylists: [Playlist] = []
     private var syncedPlaylistIDs: Set<String> = []
@@ -511,6 +512,7 @@ final class AppModel {
         favorites = []
         favoriteIDs = []
         recentSongs = []
+        lastPlayedAt = nil
         localPlaylists = []
         syncedPlaylistIDs = []
         currentLyrics = nil
@@ -721,6 +723,7 @@ final class AppModel {
             let remoteIDs = try await database.localPlaylistRemoteIDs(scope: scope, namespace: namespace)
             let loadedFavorites = try await database.favorites(scope: scope)
             let loadedRecent = try await database.recent(limit: 30, scope: scope)
+            let loadedLastPlayedAt = try await database.lastPlayedAt(scope: scope)
             let loadedPlaylists = try await database.localPlaylists(scope: scope)
             let loadedFavoriteIDs = Set(loadedFavorites.map(\.id))
             guard generation == syncGeneration, namespace == artworkNamespace else { return }
@@ -728,6 +731,7 @@ final class AppModel {
             favorites = loadedFavorites
             favoriteIDs = loadedFavoriteIDs
             recentSongs = loadedRecent
+            lastPlayedAt = loadedLastPlayedAt
             localPlaylists = loadedPlaylists
             scheduleFavoriteAudioCaching(loadedFavorites, generation: generation, namespace: namespace)
         } catch {
@@ -735,6 +739,7 @@ final class AppModel {
             favorites = []
             favoriteIDs = []
             recentSongs = []
+            lastPlayedAt = nil
             localPlaylists = []
             syncedPlaylistIDs = []
             stopFavoriteAudioCaching()
@@ -1574,6 +1579,7 @@ final class AppModel {
         if let recent = try? await database.recent(limit: 30, scope: activeScope) {
             recentSongs = recent
         }
+        lastPlayedAt = Date()
     }
 
     // MARK: - Search
@@ -1690,6 +1696,15 @@ final class AppModel {
         return dated.isEmpty
             ? Array(library.songs.suffix(50).reversed())
             : Array(dated.sorted { ($0.addedAt ?? .distantPast) > ($1.addedAt ?? .distantPast) }.prefix(50))
+    }
+
+    /// How many newest songs the "Recently added" shortcut will play.
+    var recentlyAddedCount: Int { recentlyAddedForPlayback.count }
+
+    /// When the most recent song joined the library, when Audio Station (or
+    /// the demo library) supplied an added date.
+    var recentlyAddedUpdatedAt: Date? {
+        recentlyAddedForPlayback.compactMap(\.addedAt).max()
     }
 
     var artistSections: [(key: String, artists: [Artist])] {

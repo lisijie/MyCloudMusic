@@ -41,6 +41,8 @@ struct AlbumDetailView: View {
                 } label: {
                     Label("Create as playlist", systemImage: "text.badge.plus")
                 }
+                .foregroundStyle(AppTheme.primaryText(scheme))
+                .tint(AppTheme.primaryText(scheme))
                 .disabled(songs.isEmpty || isCreatingPlaylist)
                 .accessibilityIdentifier("createPlaylistFromAlbum")
             }

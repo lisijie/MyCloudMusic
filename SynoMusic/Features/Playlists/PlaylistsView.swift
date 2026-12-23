@@ -137,6 +137,7 @@ struct PlaylistsView: View {
                     colors: [Color(hex: 0x2E67D1), Color(hex: 0x5CA3E8)]
                 )
             }
+            .accessibilityIdentifier("nasLibraryShortcut")
 
             NavigationLink {
                 SmartSongCollectionView(

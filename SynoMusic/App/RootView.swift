@@ -5,7 +5,6 @@ enum Route: Hashable {
     case playlist(Playlist)
     case album(Album)
     case artist(Artist)
-    case allSongs
     case artistSongs(Artist)
 }
 
@@ -144,8 +143,6 @@ struct RouteView: View {
             AlbumDetailView(album: album)
         case .artist(let artist):
             ArtistDetailView(artist: artist)
-        case .allSongs:
-            AllSongsView()
         case .artistSongs(let artist):
             ArtistSongsView(artist: artist)
         }

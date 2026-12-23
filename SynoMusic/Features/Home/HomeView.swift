@@ -8,7 +8,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 HomeHeader()
 
                 if model.connection.isDemo {
@@ -18,20 +18,15 @@ struct HomeView: View {
                 SyncBanner()
 
                 if model.hasLibrary {
-                    VStack(spacing: 12) {
-                        HomeLibraryCard()
-                        HomeQuickActions()
-                    }
-                    HomeRecentlyPlayed()
-                    HomeRecentlyAdded()
-                    HomePlaylists()
-                    HomeAlbums(showAllAlbums: $showAllAlbums)
-                    HomeArtists()
+                    HomeQuickPlaySection()
+                    HomeTopPlaylistsSection()
+                    HomeTopAlbumsSection(showAllAlbums: $showAllAlbums)
+                    HomeTopArtistsSection()
                 } else {
                     emptyLibrary
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 28)
         }
@@ -157,256 +152,290 @@ private struct HomeHeader: View {
     }
 }
 
-private struct HomeLibraryCard: View {
+// MARK: - Quick play
+
+private struct HomeQuickPlaySection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 10, alignment: .top),
+        GridItem(.flexible(), spacing: 10, alignment: .top)
+    ]
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HomeSectionHeader(title: "Quick play") {}
+
+            LazyVGrid(columns: columns, spacing: 10) {
+                resumeButton
+                favoritesButton
+                shuffleButton
+                recentlyAddedButton
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private var resumeButton: some View {
+        Button {
+            Haptics.tap()
+            resumeLastMix()
+        } label: {
+            HomeQuickPlayCard(
+                kind: .resume,
+                title: Text("Keep listening"),
+                subtitle: resumeSubtitle
+            ) {
+                resumeArtwork
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityIdentifier("homeQuickResume")
+    }
+
+    private var favoritesButton: some View {
+        Button {
+            Haptics.tap()
+            model.playAll(model.favorites)
+        } label: {
+            HomeQuickPlayCard(
+                kind: .favorites,
+                title: Text("Liked songs"),
+                subtitle: Text("\(model.favorites.count) favorite songs")
+            ) {
+                HomeFavoritesIconTile()
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityIdentifier("homeQuickFavorites")
+    }
+
+    private var shuffleButton: some View {
         Button {
             Haptics.tap()
             model.shuffleAll()
         } label: {
-            HStack(alignment: .bottom, spacing: 16) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Private Mix")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text("Shuffle songs from library")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
-                    Label("Shuffle", systemImage: "shuffle")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0x211B1C))
-                        .padding(.horizontal, 16)
-                        .frame(height: 36)
-                        .background(.white)
-                        .clipShape(Capsule())
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                coverCollage
-                    .frame(width: 116, height: 116)
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                    .rotationEffect(.degrees(4))
-                    .accessibilityHidden(true)
+            HomeQuickPlayCard(
+                kind: .shuffle,
+                title: Text("Music roam"),
+                subtitle: Text("Shuffle through your NAS library")
+            ) {
+                HomeRoamIconTile()
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, minHeight: 160, alignment: .center)
-            .background(
-                LinearGradient(
-                    colors: [Color(hex: 0x211B1C), Color(hex: 0x481C22), Color(hex: 0xAD1823)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .shadow(color: AppTheme.accent.opacity(0.16), radius: 18, y: 8)
         }
         .buttonStyle(PressableButtonStyle())
-        .disabled(model.songs.isEmpty)
-        .accessibilityIdentifier("homeLibraryPlay")
+        .accessibilityIdentifier("homeQuickRoam")
     }
 
-    private var coverCollage: some View {
-        let collageSongs = model.homeArtworkSongs
-        return Grid(horizontalSpacing: 2, verticalSpacing: 2) {
-            ForEach(0..<2) { row in
-                GridRow {
-                    ForEach(0..<2) { column in
-                        let index = row * 2 + column
-                        Group {
-                            if index < collageSongs.count {
-                                SongArtwork(song: collageSongs[index], cornerRadius: 0)
-                            } else {
-                                collagePlaceholder
+    private var recentlyAddedButton: some View {
+        Button {
+            Haptics.tap()
+            model.playAll(model.recentlyAddedForPlayback)
+        } label: {
+            HomeQuickPlayCard(
+                kind: .recent,
+                title: Text("Recently added"),
+                subtitle: recentlyAddedSubtitle
+            ) {
+                HomeRecentIconTile()
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityIdentifier("homeQuickRecent")
+    }
+
+    private func resumeLastMix() {
+        guard let song = model.recentSongs.first else {
+            model.playAll([])
+            return
+        }
+        if model.player.currentSong?.id == song.id {
+            // The last queue is still loaded: continue where it stopped.
+            if !model.player.isPlaying {
+                model.player.resume()
+            }
+            model.showPlayer = true
+        } else {
+            model.play(song, context: model.recentSongs)
+        }
+    }
+
+    // MARK: Copy
+
+    private var resumeSubtitle: Text {
+        guard let song = model.recentSongs.first else {
+            return Text("Nothing played yet")
+        }
+        if let date = model.lastPlayedAt {
+            return Text("Played \(relativeText(date)) · \(song.unknownSafeArtist)")
+        }
+        return Text(verbatim: song.unknownSafeArtist)
+    }
+
+    private var recentlyAddedSubtitle: Text {
+        let count = model.recentlyAddedCount
+        if let date = model.recentlyAddedUpdatedAt {
+            return Text("Updated \(relativeText(date)) · \(count) songs")
+        }
+        return Text("\(count) songs")
+    }
+
+    private func relativeText(_ date: Date) -> String {
+        var style = Date.RelativeFormatStyle(presentation: .named, unitsStyle: .abbreviated)
+        style.locale = locale
+        return date.formatted(style)
+    }
+
+    // MARK: Artwork
+
+    @ViewBuilder
+    private var resumeArtwork: some View {
+        ZStack {
+            if let song = model.recentSongs.first {
+                SongArtwork(song: song, cornerRadius: 12, showsTitle: false)
+            } else {
+                StaticArtwork(seed: StableHash.seed("home-resume"), title: "", cornerRadius: 12)
+            }
+        }
+        .frame(width: 42, height: 42)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.26), lineWidth: 0.8)
+        )
+        .overlay(alignment: .bottomTrailing) {
+            HomeQuickPlayBadge()
+                .offset(x: 3, y: 3)
+        }
+    }
+}
+
+// MARK: - Top playlists
+
+private struct HomeTopPlaylistsSection: View {
+    @Environment(AppModel.self) private var model
+
+    private var items: [Playlist] {
+        model.playlists.sorted { lhs, rhs in
+            if lhs.songCount != rhs.songCount { return lhs.songCount > rhs.songCount }
+            return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        let items = self.items
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HomeSectionHeader(title: "Top playlists") {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .playlists }
+                    } label: {
+                        HomeSectionActionLabel(title: "See all")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("homeAllPlaylists")
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(items) { playlist in
+                            NavigationLink(value: Route.playlist(playlist)) {
+                                HomePlaylistCard(playlist: playlist, width: 106)
                             }
+                            .buttonStyle(PressableButtonStyle())
+                            .accessibilityIdentifier("homePlaylist-\(playlist.id)")
                         }
-                        .frame(width: 57, height: 57)
-                        .clipped()
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 2)
                 }
-            }
-        }
-    }
-
-    private var collagePlaceholder: some View {
-        Rectangle()
-            .fill(.white.opacity(0.1))
-            .overlay {
-                Image(systemName: "music.note")
-                    .foregroundStyle(.white.opacity(0.5))
-            }
-    }
-}
-
-private struct HomeQuickActions: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        HStack(spacing: 12) {
-            NavigationLink(value: Route.allSongs) {
-                libraryShortcut(icon: "music.note.list", title: "All songs", count: model.songs.count, color: .blue)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeAllSongs")
-
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .favorites }
-            } label: {
-                libraryShortcut(icon: "heart.fill", title: "My favorites", count: model.favorites.count, color: AppTheme.accent)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeFavorites")
-        }
-    }
-
-    private func libraryShortcut(icon: String, title: LocalizedStringKey, count: Int, color: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(color)
-                .frame(width: 36, height: 36)
-                .background(color.opacity(0.08))
-                .clipShape(Circle())
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
-                Text(verbatim: "\(count)")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryText(scheme))
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 68)
-        .background(AppTheme.elevated(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-}
-
-private struct HomeRecentlyPlayed: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !model.recentSongs.isEmpty {
-                SectionHeader(title: "Recently Played", actionTitle: "Play all", actionIcon: "play.fill") {
-                    model.playAll(model.recentSongs)
-                }
-                SongList(
-                    songs: Array(model.recentSongs.prefix(4)),
-                    context: model.recentSongs,
-                    showsIndex: false,
-                    showAlbum: true,
-                    showDuration: false
-                )
+                .padding(.horizontal, -16)
             }
         }
     }
 }
 
-private struct HomeRecentlyAdded: View {
-    @Environment(AppModel.self) private var model
+// MARK: - Top albums
 
-    var body: some View {
-        let displaySongs = model.recentlyAdded
-        let playbackSongs = model.recentlyAddedForPlayback
-        if !displaySongs.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Recently Added", actionTitle: "Play all", actionIcon: "play.fill") {
-                    model.playAll(playbackSongs)
-                }
-                SongList(
-                    songs: displaySongs,
-                    context: displaySongs,
-                    showsIndex: false,
-                    showAlbum: true,
-                    showDuration: false
-                )
-            }
-        }
-    }
-}
-
-private struct HomePlaylists: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Recommended playlists", actionTitle: "All") {
-                withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .playlists }
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(model.homePlaylists) { playlist in
-                        NavigationLink(value: Route.playlist(playlist)) {
-                            PlaylistCard(playlist: playlist, width: 138)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("playlistCard-\(playlist.id)")
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .padding(.horizontal, -2)
-        }
-    }
-}
-
-private struct HomeAlbums: View {
+private struct HomeTopAlbumsSection: View {
     @Environment(AppModel.self) private var model
     @Binding var showAllAlbums: Bool
 
+    private var items: [Album] {
+        model.albums.sorted { lhs, rhs in
+            if lhs.songCount != rhs.songCount { return lhs.songCount > rhs.songCount }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !model.albums.isEmpty {
-                SectionHeader(
-                    title: "Recommended albums",
-                    subtitle: "Play the full album",
-                    actionTitle: "All",
-                    action: { showAllAlbums = true },
-                    actionAccessibilityIdentifier: "homeAllAlbums"
-                )
+        let items = self.items
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HomeSectionHeader(title: "Top albums") {
+                    Button {
+                        showAllAlbums = true
+                    } label: {
+                        HomeSectionActionLabel(title: "See all")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("homeAllAlbums")
+                }
+
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(model.albums.prefix(10)) { album in
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(Array(items.prefix(10)), id: \.id) { album in
                             NavigationLink(value: Route.album(album)) {
-                                AlbumCard(album: album, width: 128)
+                                HomeAlbumCard(album: album, width: 106)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableButtonStyle())
+                            .accessibilityIdentifier("homeAlbum-\(album.id)")
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 2)
                 }
+                .padding(.horizontal, -16)
             }
         }
     }
 }
 
-private struct HomeArtists: View {
+// MARK: - Top artists
+
+private struct HomeTopArtistsSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !model.popularArtists.isEmpty {
-                SectionHeader(title: "Most played artists", subtitle: "Automatically organized based on your library", actionTitle: "All") {
-                    withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .artists }
+        let items = Array(model.popularArtists.prefix(12))
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HomeSectionHeader(title: "Top artists") {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { model.selectedTab = .artists }
+                    } label: {
+                        HomeSectionActionLabel(title: "See all")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("homeAllArtists")
                 }
+
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) {
-                        ForEach(model.popularArtists.prefix(9)) { artist in
+                    LazyHStack(alignment: .top, spacing: 16) {
+                        ForEach(items) { artist in
                             NavigationLink(value: Route.artist(artist)) {
-                                ArtistCircleCard(artist: artist, size: 64)
+                                HomeArtistCard(artist: artist, size: 64)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("artistCard-\(artist.id)")
+                            .buttonStyle(PressableButtonStyle())
+                            .accessibilityIdentifier("homeArtist-\(artist.id)")
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 2)
                 }
+                .padding(.horizontal, -16)
             }
         }
     }

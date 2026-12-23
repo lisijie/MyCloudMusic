@@ -15,3 +15,15 @@ final class RecentlyAddedTests: XCTestCase {
         XCTAssertEqual(LibrarySummary(current).recentlyAdded.map(\.id), ["2", "1"])
     }
 }
+
+final class DemoRecentlyAddedTests: XCTestCase {
+    func testDemoLibraryShipsWithFreshAddedDates() throws {
+        let library = DemoContent.library
+        XCTAssertEqual(library.songs.compactMap(\.addedAt).count, library.songs.count)
+        let summary = LibrarySummary(library)
+        XCTAssertEqual(summary.recentlyAdded.map(\.id), ["demo-15", "demo-14", "demo-13", "demo-12"])
+        let newest = try XCTUnwrap(library.songs.compactMap(\.addedAt).max())
+        XCTAssertLessThan(newest, Date())
+        XCTAssertGreaterThan(newest, Date().addingTimeInterval(-3 * 3600))
+    }
+}

@@ -84,6 +84,23 @@ final class MusicDatabaseTests: XCTestCase {
         XCTAssertEqual(recent.map(\.id), ["1", "2"])
     }
 
+    func testLastPlayedAtIsScopedAndClearedWithRecent() async throws {
+        let database = try makeDatabase()
+        let emptyLivePlayedAt = try await database.lastPlayedAt(scope: .live)
+        XCTAssertNil(emptyLivePlayedAt)
+
+        try await database.recordPlay(song("1"), scope: .live)
+        try await database.recordPlay(song("1"), scope: .demo)
+        let livePlayedAt = try await database.lastPlayedAt(scope: .live)
+        XCTAssertNotNil(livePlayedAt)
+
+        try await database.clearRecent(scope: .live)
+        let clearedLivePlayedAt = try await database.lastPlayedAt(scope: .live)
+        let demoPlayedAt = try await database.lastPlayedAt(scope: .demo)
+        XCTAssertNil(clearedLivePlayedAt)
+        XCTAssertNotNil(demoPlayedAt)
+    }
+
     func testLibraryRoundTripAndPlaylistSongsCache() async throws {
         let database = try makeDatabase()
         let emptyLibrary = try await database.loadLibrary()

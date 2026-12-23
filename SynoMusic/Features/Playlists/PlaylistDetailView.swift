@@ -47,22 +47,13 @@ struct AllAlbumsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(model.albums.count) albums")
-                            .font(.system(size: 21, weight: .bold))
-                            .foregroundStyle(AppTheme.primaryText(scheme))
-                        Text("All music organized by album")
-                            .font(.system(size: 11))
-                            .foregroundStyle(AppTheme.tertiaryText(scheme))
-                    }
-                    Spacer()
-                    Image(systemName: "rectangle.stack.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(AppTheme.accent)
-                        .frame(width: 38, height: 38)
-                        .background(AppTheme.accent.opacity(0.09))
-                        .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(model.albums.count) albums")
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundStyle(AppTheme.primaryText(scheme))
+                    Text("All music organized by album")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.tertiaryText(scheme))
                 }
 
                 if model.albums.count > 6 {

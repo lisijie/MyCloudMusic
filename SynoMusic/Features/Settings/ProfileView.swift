@@ -63,22 +63,8 @@ struct ProfileView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            PageTitle(title: "My", subtitle: "Manage connections and playback experience")
-            Spacer()
-            Button {
-                showAbout = true
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(AppTheme.secondaryText(scheme))
-                    .frame(width: 36, height: 36)
-                    .background(AppTheme.elevated(scheme))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.top, 4)
+        PageTitle(title: "My", subtitle: "Manage connections and playback experience")
+            .padding(.top, 4)
     }
 
     private var profileCard: some View {

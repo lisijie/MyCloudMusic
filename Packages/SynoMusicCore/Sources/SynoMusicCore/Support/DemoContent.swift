@@ -71,7 +71,18 @@ public enum DemoContent {
     public static let initialFavoriteIDs = ["demo-1", "demo-4", "demo-7", "demo-13"]
     public static let initialRecentIDs = ["demo-10", "demo-2", "demo-8", "demo-5", "demo-15", "demo-3"]
 
-    public static let library = MusicLibrary(songs: songs, playlists: playlists, syncedAt: .distantPast)
+    /// Demo songs are spread over the last week so that "Recently added" and
+    /// its relative timestamp look realistic on first launch.
+    public static var library: MusicLibrary {
+        let now = Date()
+        let datedSongs = songs.enumerated().map { index, song in
+            var copy = song
+            let hoursAgo = 2 + (songs.count - 1 - index) * 12
+            copy.addedAt = now.addingTimeInterval(-Double(hoursAgo) * 3600)
+            return copy
+        }
+        return MusicLibrary(songs: datedSongs, playlists: playlists, syncedAt: now)
+    }
 
     public static func song(id: String) -> Song? {
         songs.first { $0.id == id }

@@ -486,6 +486,17 @@ public actor MusicDatabase {
         return try readSongs(from: statement)
     }
 
+    /// The instant of the most recent play in a scope, or nil when nothing has
+    /// been played there yet.
+    public func lastPlayedAt(scope: LibraryScope) throws -> Date? {
+        let statement = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT MAX(played_at) FROM recent_plays WHERE scope = ?
+        """)
+        statement.bind(1, scope.rawValue)
+        guard try statement.step() else { return nil }
+        return statement.date(0)
+    }
+
     public func recordPlay(_ song: Song, scope: LibraryScope) throws {
         try transaction {
             try upsertSong(song, inLibrary: nil, sortOrder: nil)
