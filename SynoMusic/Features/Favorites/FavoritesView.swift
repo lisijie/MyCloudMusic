@@ -60,10 +60,6 @@ struct FavoritesView: View {
 
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("My Collection")
-                        .font(.system(size: 10, weight: .heavy))
-                        .tracking(2)
-                        .foregroundStyle(.white.opacity(0.55))
                     Text("My favorite music")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.white)
@@ -104,7 +100,7 @@ struct FavoritesView: View {
             }
             .padding(20)
         }
-        .frame(height: 166)
+        .frame(height: 140)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: Color(hex: 0x9A102B).opacity(0.25), radius: 18, y: 8)
     }
