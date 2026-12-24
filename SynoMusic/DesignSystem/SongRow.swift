@@ -311,10 +311,10 @@ struct SongRow: View {
     }
 
     private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 18)
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
             .updating($dragWidth) { value, width, _ in
                 guard showMenu,
-                      abs(value.translation.width) > 16,
+                      abs(value.translation.width) > 20,
                       abs(value.translation.width) > abs(value.translation.height) else { return }
                 width = value.translation.width
             }
@@ -346,8 +346,6 @@ struct SongList: View {
     var accessory: ((Song) -> AnyView)?
 
     @Environment(\.colorScheme) private var scheme
-    @Environment(AppModel.self) private var model
-
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
@@ -367,9 +365,6 @@ struct SongList: View {
                     if let accessory {
                         accessory(song)
                     }
-                }
-                .onAppear {
-                    model.prefetchArtwork(songs.dropFirst(index + 1).prefix(3))
                 }
                 if index < songs.count - 1 {
                     Divider().overlay(AppTheme.separator(scheme))

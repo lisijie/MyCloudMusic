@@ -1345,10 +1345,6 @@ final class AppModel {
         }
     }
 
-    func prefetchArtwork(_ songs: ArraySlice<Song>) {
-        enqueueArtwork(songs.flatMap(\.artworkSources), priority: .upcoming)
-    }
-
     func artworkImage(for song: Song, pixels: Int = 1024) async -> UIImage? {
         await localArtwork(sources: song.artworkSources, pixels: pixels,
                            priority: song.id == player.currentSong?.id ? .playing : .visible)
