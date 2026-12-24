@@ -201,7 +201,7 @@ struct SmartSongCollectionView: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 23, weight: .semibold))
+                    .font(.system(size: 21, weight: .semibold))
                     .foregroundStyle(.white)
                 Spacer()
                 Text(title)
@@ -214,9 +214,9 @@ struct SmartSongCollectionView: View {
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)
             }
-            .padding(18)
+            .padding(16)
         }
-        .frame(height: 148)
+        .frame(height: 132)
         .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
         .shadow(color: colors.last?.opacity(0.18) ?? .clear, radius: 16, y: 8)
     }
