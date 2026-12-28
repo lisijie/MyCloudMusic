@@ -4,6 +4,7 @@ import SynoMusicCore
 /// A slowly rotating vinyl record using the same artwork as song-list rows.
 /// Rotation is driven by TimelineView and freezes when playback is paused.
 struct VinylRecordView: View {
+    static let discRatio: CGFloat = 0.922
     let song: Song
     let diameter: CGFloat
     let isPlaying: Bool
@@ -16,21 +17,8 @@ struct VinylRecordView: View {
 
     var body: some View {
         ZStack {
-            // Ambient glow in the artwork's palette.
             if showsAmbientEffects {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Color(uiColor: ArtworkPalette.palette(for: song.visualSeed).start).opacity(0.28),
-                                Color(uiColor: ArtworkPalette.palette(for: song.visualSeed).start).opacity(0)
-                            ],
-                            center: .center,
-                            startRadius: diameter * 0.2,
-                            endRadius: diameter * 0.65
-                        )
-                    )
-                    .frame(width: diameter * 1.3, height: diameter * 1.3)
+                vinylSurface
             }
 
             // The 44pt mini-player copy rotates at half the frame rate of the
@@ -39,33 +27,26 @@ struct VinylRecordView: View {
             TimelineView(.animation(minimumInterval: showsAmbientEffects ? 1.0 / 30.0 : 1.0 / 15.0, paused: !isPlaying)) { context in
                 let elapsed = isPlaying ? max(0, context.date.timeIntervalSince(spinStartedAt)) : 0
                 let angle = (baseAngle + elapsed * degreesPerSecond).truncatingRemainder(dividingBy: 360)
-                record
-                    .rotationEffect(.degrees(angle))
+                if showsAmbientEffects {
+                    let size = diameter * 0.63
+                    SongLeadingArtwork(song: song, cornerRadius: size / 2)
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
+                        .rotationEffect(.degrees(angle))
+                } else {
+                    miniRecord.rotationEffect(.degrees(angle))
+                }
             }
             .frame(width: diameter, height: diameter)
             .shadow(
-                color: .black.opacity(showsAmbientEffects ? 0.5 : 0.2),
-                radius: showsAmbientEffects ? 32 : 2,
-                y: showsAmbientEffects ? 24 : 1
+                color: showsAmbientEffects ? .clear : .black.opacity(0.2),
+                radius: 2, y: 1
             )
 
             // Static sheen, so the light source does not rotate with the record.
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            .white.opacity(0.07),
-                            .white.opacity(0.015),
-                            .clear,
-                            .black.opacity(0.12)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: diameter, height: diameter)
-                .blendMode(.screen)
-                .allowsHitTesting(false)
+            if !showsAmbientEffects {
+                miniSheen
+            }
         }
         .frame(width: diameter, height: diameter)
         .onChange(of: isPlaying) { _, playing in
@@ -85,7 +66,55 @@ struct VinylRecordView: View {
         .accessibilityHidden(true)
     }
 
-    private var record: some View {
+    private var vinylSurface: some View {
+        let disc = diameter * Self.discRatio
+        let dark = Color(white: 0.018)
+        let mid = Color(white: 0.075)
+        let light = Color(white: 0.19)
+        return ZStack {
+            Circle()
+                .fill(AngularGradient(
+                    colors: [dark, mid, light, mid, dark, mid, light, mid, dark],
+                    center: .center
+                ))
+
+            // Soft concentric grooves stay stationary under the fixed light.
+            ForEach(0..<10, id: \.self) { index in
+                Circle()
+                    .inset(by: disc * (0.013 + CGFloat(index) * 0.014))
+                    .stroke(.white.opacity(0.018), lineWidth: disc * 0.006)
+            }
+            .blur(radius: disc * 0.0025)
+
+            Circle()
+                .fill(.black.opacity(0.55))
+                .frame(width: diameter * 0.657, height: diameter * 0.657)
+        }
+        .frame(width: disc, height: disc)
+        .overlay(Circle().strokeBorder(.black, lineWidth: disc * 0.003))
+        .shadow(color: .black.opacity(0.48), radius: disc * 0.014, y: 1)
+    }
+
+    private var miniSheen: some View {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            .white.opacity(0.07),
+                            .white.opacity(0.015),
+                            .clear,
+                            .black.opacity(0.12)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: diameter, height: diameter)
+                .blendMode(.screen)
+                .allowsHitTesting(false)
+    }
+
+    private var miniRecord: some View {
         ZStack {
             Circle()
                 .fill(

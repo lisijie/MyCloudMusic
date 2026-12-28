@@ -19,8 +19,9 @@ struct PlayerView: View {
     @State private var artwork: UIImage?
     @State private var coverTint: Color?
     @State private var artworkSongID: String?
-    @State private var trackTransitionDirection: CGFloat = 1
-    @GestureState private var cardDragOffset: CGFloat = 0
+    @State private var trackPage = 0
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.32)))
+    private var cardDragOffset: CGFloat = 0
     @GestureState private var dismissDragOffset: CGFloat = 0
 
     var body: some View {
@@ -50,7 +51,17 @@ struct PlayerView: View {
 
                             Spacer(minLength: 10)
 
-                            Group {
+                            ZStack {
+                                if !showLyrics && !squareArtwork {
+                                    Circle()
+                                        .fill(.white.opacity(0.055))
+                                        .overlay(Circle().fill(.black.opacity(0.13)).scaleEffect(VinylRecordView.discRatio))
+                                        .overlay(Circle().strokeBorder(.white.opacity(0.09), lineWidth: 1))
+                                        .frame(width: artworkDiameter, height: artworkDiameter)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
+
                                 if showLyrics {
                                     LyricsPane(
                                         lyrics: model.currentLyrics,
@@ -60,8 +71,10 @@ struct PlayerView: View {
                                         onDismiss: { showLyrics = false }
                                     )
                                     .transition(.opacity.combined(with: .move(edge: .trailing)))
+                                    .id(song.id)
+                                    .offset(x: cardDragOffset)
                                 } else {
-                                    artworkView(song: song, diameter: artworkDiameter)
+                                    artworkView(diameter: artworkDiameter, width: geometry.size.width)
                                         .contentShape(Rectangle())
                                         .onTapGesture { showLyrics = true }
                                         .accessibilityAddTraits(.isButton)
@@ -70,19 +83,10 @@ struct PlayerView: View {
                                         .transition(.opacity.combined(with: .move(edge: .leading)))
                                 }
                             }
-                            .id(song.id)
                             .frame(maxWidth: .infinity)
                             .frame(height: artworkHeight)
                             .contentShape(Rectangle())
-                            .offset(x: cardDragOffset)
-                            .scaleEffect(1 - min(abs(cardDragOffset) / max(geometry.size.width, 1) * 0.10, 0.05))
-                            .rotation3DEffect(
-                                .degrees(Double(cardDragOffset / max(geometry.size.width, 1)) * 4),
-                                axis: (x: 0, y: 1, z: 0),
-                                perspective: 0.25
-                            )
-                            .transition(trackCardTransition)
-                            .simultaneousGesture(trackSwipeGesture)
+                            .simultaneousGesture(trackSwipeGesture(width: geometry.size.width))
                             .animation(.easeInOut(duration: 0.28), value: showLyrics)
 
                             Spacer(minLength: 8)
@@ -285,34 +289,21 @@ struct PlayerView: View {
 
     // MARK: - Artwork
 
-    /// How far the record travels while sliding out of / into the screen. It
-    /// only needs to be wider than any iPhone so the card fully leaves view.
-    private static let trackSlideDistance: CGFloat = 520
-
-    private var trackSwipeGesture: some Gesture {
+    private func trackSwipeGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 12)
             .updating($cardDragOffset) { value, offset, _ in
                 let horizontal = value.translation.width
                 let vertical = value.translation.height
                 guard abs(horizontal) > 16, abs(horizontal) > abs(vertical) * 1.25 else { return }
-                offset = max(-56, min(56, horizontal * 0.35))
+                guard horizontal < 0 ? model.player.hasNext : model.player.hasPrevious else { return }
+                offset = max(-width, min(width, horizontal))
             }
             .onEnded { value in
                 let horizontal = value.translation.width
                 let vertical = value.translation.height
                 guard abs(horizontal) >= 52, abs(horizontal) > abs(vertical) * 1.25 else { return }
-                Haptics.tap()
                 switchTrack(forward: horizontal < 0)
             }
-    }
-
-    private var trackCardTransition: AnyTransition {
-        let distance = Self.trackSlideDistance
-        let insertionX = trackTransitionDirection > 0 ? distance : -distance
-        return .asymmetric(
-            insertion: .offset(x: insertionX).combined(with: .opacity),
-            removal: .offset(x: -insertionX).combined(with: .opacity)
-        )
     }
 
     /// Moves to the adjacent track and animates the record out in the swipe
@@ -320,8 +311,8 @@ struct PlayerView: View {
     private func switchTrack(forward: Bool) {
         let canSwitch = forward ? model.player.hasNext : model.player.hasPrevious
         guard canSwitch else { return }
-        trackTransitionDirection = forward ? 1 : -1
-        withAnimation(.spring(response: 0.62, dampingFraction: 0.92, blendDuration: 0.12)) {
+        withAnimation(.easeOut(duration: 0.32)) {
+            trackPage += forward ? 1 : -1
             if forward {
                 model.player.next()
             } else {
@@ -330,17 +321,33 @@ struct PlayerView: View {
         }
     }
 
-    private func artworkView(song: Song, diameter: CGFloat) -> some View {
-        Group {
-            if squareArtwork {
-                SongLeadingArtwork(song: song, cornerRadius: 16)
-                    .frame(width: diameter, height: diameter)
-                    .shadow(color: .black.opacity(0.32), radius: 16, y: 10)
-            } else {
-                VinylRecordView(song: song, diameter: diameter, isPlaying: model.player.isPlaying)
+    private func artworkView(diameter: CGFloat, width: CGFloat) -> some View {
+        let center = trackPage
+        var previous = model.player.queue
+        var next = previous
+        let songs = [previous.previous(), model.player.currentSong, next.advance(userInitiated: true)]
+        // Stable page IDs keep both records on screen through a change of direction.
+        return ZStack {
+            ForEach((center - 1)..<(center + 2), id: \.self) { page in
+                let position = page - center
+                if let song = songs[position + 1] {
+                    Group {
+                        if squareArtwork {
+                            SongLeadingArtwork(song: song, cornerRadius: 16)
+                                .frame(width: diameter, height: diameter)
+                                .shadow(color: .black.opacity(0.32), radius: 16, y: 10)
+                        } else {
+                            VinylRecordView(song: song, diameter: diameter,
+                                            isPlaying: position == 0 && model.player.isPlaying)
+                        }
+                    }
+                    .id(song.id)
+                    .offset(x: CGFloat(position) * width + cardDragOffset)
+                    .transition(.identity)
+                    .accessibilityHidden(position != 0)
+                }
             }
         }
-        .id(song.id)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 2)
     }
@@ -431,7 +438,6 @@ struct PlayerView: View {
             .accessibilityIdentifier("playbackModeButton")
 
             Button {
-                Haptics.tap()
                 if model.player.currentTime > 3 {
                     model.player.seek(to: 0)
                 } else {
@@ -470,7 +476,6 @@ struct PlayerView: View {
             .accessibilityIdentifier("playPauseButton")
 
             Button {
-                Haptics.tap()
                 switchTrack(forward: true)
             } label: {
                 Image(systemName: "forward.end.fill")
