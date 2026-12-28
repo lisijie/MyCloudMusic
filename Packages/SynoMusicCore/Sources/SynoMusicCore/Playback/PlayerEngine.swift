@@ -61,6 +61,7 @@ public final class PlayerEngine {
     private var loadTask: Task<Void, Never>?
     private var bufferingIndicatorTask: Task<Void, Never>?
     private var pendingRestorePosition: TimeInterval?
+    private var pendingSeekID: UUID?
     private var lastSnapshotSecond = -1
     private var timeObserver: Any?
     private var itemStatusObservation: NSKeyValueObservation?
@@ -184,7 +185,14 @@ public final class PlayerEngine {
         if pendingRestorePosition != nil { pendingRestorePosition = clamped }
         currentTime = clamped
         let cmTime = CMTime(seconds: clamped, preferredTimescale: 600)
-        player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        let seekID = UUID()
+        pendingSeekID = seekID
+        player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.pendingSeekID == seekID else { return }
+                self.pendingSeekID = nil
+            }
+        }
         publishSnapshot()
     }
 
@@ -470,11 +478,13 @@ public final class PlayerEngine {
 
     private func installTimeObserver() {
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
-        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, !self.isScrubbing else { return }
-                let seconds = time.seconds
-                if seconds.isFinite, self.pendingRestorePosition == nil, self.player.currentItem != nil {
+                // A queued tick can predate a seek. Read the live position after it settles.
+                let seconds = self.player.currentTime().seconds
+                if seconds.isFinite, self.pendingSeekID == nil,
+                   self.pendingRestorePosition == nil, self.player.currentItem != nil {
                     self.currentTime = max(0, seconds)
                 }
                 if self.duration <= 0, let item = self.player.currentItem,

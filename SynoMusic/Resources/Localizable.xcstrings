@@ -11582,6 +11582,40 @@
         }
       }
     },
+    "Switch to vintage CD player" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar al reproductor de CD clásico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レトロCDプレーヤーに切り替え"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빈티지 CD 플레이어로 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到老式 CD 机"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換為復古 CD 播放器"
+          }
+        }
+      }
+    },
     "Sync Music Library Now" : {
       "localizations" : {
         "es" : {

@@ -1,6 +1,82 @@
 import SwiftUI
 import SynoMusicCore
 
+struct RetroCDPlayer<Disc: View>: View {
+    let side: CGFloat
+    let page: Int
+    @ViewBuilder let disc: () -> Disc
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let ivory = LinearGradient(
+        colors: [Color(hex: 0xFFFFF8), Color(hex: 0xDAD8C9), Color(hex: 0xF2EFE4)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+
+    var body: some View {
+        let shell = RoundedRectangle(cornerRadius: side * 0.17, style: .continuous)
+        VStack(spacing: 0) {
+            ZStack {
+                shell.fill(ivory)
+                    .overlay(grille.clipShape(shell.inset(by: side * 0.015)))
+                    .overlay(shell.strokeBorder(.white.opacity(0.52), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.3), radius: 12, y: 8)
+                Circle()
+                    .fill(LinearGradient(colors: [Color(hex: 0xB2B0A1), Color(hex: 0xF7F5EB)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Color(white: 0.16))
+                            .frame(width: side * 0.09, height: side * 0.29)
+                    }
+                    .clipShape(Circle())
+                    .frame(width: side * 0.79, height: side * 0.79)
+                disc()
+                    .frame(width: side * 0.71, height: side * 0.71)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.27), radius: 4, y: 2)
+            }
+            .frame(width: side, height: side)
+
+            Color.clear.frame(width: side, height: side * 0.23)
+                .overlay(alignment: .top) {
+                    Color.clear.keyframeAnimator(initialValue: CGFloat.zero, trigger: page) { _, pull in
+                        VStack(spacing: -1) {
+                            Rectangle().fill(ivory)
+                                .frame(width: side * 0.012, height: side * (0.118 + (reduceMotion ? 0 : pull)))
+                            Capsule().fill(ivory)
+                                .frame(width: side * 0.036, height: side * 0.045)
+                        }
+                        .shadow(color: .black.opacity(0.28), radius: 2, y: 2)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    } keyframes: { _ in
+                        CubicKeyframe(0.064, duration: 0.13)
+                        CubicKeyframe(0, duration: 0.23)
+                    }
+                }
+        }
+    }
+
+    private var grille: some View {
+        Canvas { context, size in
+            let unit = size.width
+            var holes = Path()
+            for index in 0..<192 {
+                let angle = CGFloat(index) * .pi / 96
+                let dx = cos(angle) * unit
+                let dy = sin(angle) * unit
+                for row in 0..<19 {
+                    let radius = 0.407 + CGFloat(row) * 0.014
+                    let x = unit / 2 + radius * dx
+                    let y = unit / 2 + radius * dy
+                    guard x > 0, y > 0, x < unit, y < unit else { break }
+                    let r = unit * 0.0037
+                    holes.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+                }
+            }
+            context.fill(holes, with: .color(.black.opacity(0.25)))
+        }
+    }
+}
+
 /// A slowly rotating vinyl record using the same artwork as song-list rows.
 /// Rotation is driven by TimelineView and freezes when playback is paused.
 struct VinylRecordView: View {
@@ -9,6 +85,7 @@ struct VinylRecordView: View {
     let diameter: CGFloat
     let isPlaying: Bool
     var showsAmbientEffects: Bool = true
+    var isCD = false
 
     @State private var baseAngle: Double = 0
     @State private var spinStartedAt: Date = Date()
@@ -17,7 +94,7 @@ struct VinylRecordView: View {
 
     var body: some View {
         ZStack {
-            if showsAmbientEffects {
+            if showsAmbientEffects && !isCD {
                 vinylSurface
             }
 
@@ -28,7 +105,7 @@ struct VinylRecordView: View {
                 let elapsed = isPlaying ? max(0, context.date.timeIntervalSince(spinStartedAt)) : 0
                 let angle = (baseAngle + elapsed * degreesPerSecond).truncatingRemainder(dividingBy: 360)
                 if showsAmbientEffects {
-                    let size = diameter * 0.63
+                    let size = diameter * (isCD ? 0.96 : 0.63)
                     SongLeadingArtwork(song: song, cornerRadius: size / 2)
                         .frame(width: size, height: size)
                         .clipShape(Circle())
@@ -44,7 +121,9 @@ struct VinylRecordView: View {
             )
 
             // Static sheen, so the light source does not rotate with the record.
-            if !showsAmbientEffects {
+            if isCD {
+                cdFinish
+            } else if !showsAmbientEffects {
                 miniSheen
             }
         }
@@ -64,6 +143,30 @@ struct VinylRecordView: View {
             spinStartedAt = Date()
         }
         .accessibilityHidden(true)
+    }
+
+    private var cdFinish: some View {
+        let silver = AngularGradient(
+            colors: [.white, Color(hex: 0xABC4BF), .white, Color(hex: 0xBEB8CC),
+                     .white, Color(hex: 0xD6C8AB), .white],
+            center: .center
+        )
+        return ZStack {
+            Circle().fill(silver.opacity(0.18))
+            Circle().strokeBorder(silver, lineWidth: diameter * 0.023)
+            Circle().strokeBorder(.white.opacity(0.86), lineWidth: 1)
+            Circle().fill(silver)
+                .overlay(Circle().strokeBorder(.white, lineWidth: 1))
+                .frame(width: diameter * 0.31, height: diameter * 0.31)
+                .shadow(color: .black.opacity(0.28), radius: 2)
+            Circle().fill(Color(white: 0.97))
+                .frame(width: diameter * 0.26, height: diameter * 0.26)
+            Circle().fill(silver)
+                .overlay(Circle().fill(.black.opacity(0.77)))
+                .frame(width: diameter * 0.12, height: diameter * 0.12)
+            Circle().fill(silver)
+                .frame(width: diameter * 0.032, height: diameter * 0.032)
+        }
     }
 
     private var vinylSurface: some View {

@@ -2,6 +2,12 @@ import SwiftUI
 import SynoMusicCore
 import AVKit
 
+private enum PlayerArtworkStyle: String {
+    case vinyl, square, cd
+
+    static let initial: Self = UserDefaults.standard.bool(forKey: "player.squareArtwork") ? .square : .vinyl
+}
+
 struct PlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -13,7 +19,7 @@ struct PlayerView: View {
         static let controlsBottomInset: CGFloat = 20
     }
 
-    @AppStorage("player.squareArtwork") private var squareArtwork = false
+    @AppStorage("player.artworkStyle") private var artworkStyle = PlayerArtworkStyle.initial
     @State private var showLyrics = false
     @State private var showMoreMenu = false
     @State private var artwork: UIImage?
@@ -52,7 +58,7 @@ struct PlayerView: View {
                             Spacer(minLength: 10)
 
                             ZStack {
-                                if !showLyrics && !squareArtwork {
+                                if !showLyrics && artworkStyle == .vinyl {
                                     Circle()
                                         .fill(.white.opacity(0.055))
                                         .overlay(Circle().fill(.black.opacity(0.13)).scaleEffect(VinylRecordView.discRatio))
@@ -67,26 +73,28 @@ struct PlayerView: View {
                                         lyrics: model.currentLyrics,
                                         onlineLookupEnabled: model.onlineLyricsEnabled,
                                         isLoading: model.lyricsLoading,
-                                        onSeek: { model.player.seek(to: $0) },
+                                        onSeek: { time in
+                                            model.player.seek(to: time)
+                                            if model.player.status == .paused { model.player.resume() }
+                                        },
                                         onDismiss: { showLyrics = false }
                                     )
-                                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                                    .transition(.opacity)
                                     .id(song.id)
-                                    .offset(x: cardDragOffset)
                                 } else {
-                                    artworkView(diameter: artworkDiameter, width: geometry.size.width)
+                                    playerArtwork(diameter: artworkDiameter, width: geometry.size.width)
                                         .contentShape(Rectangle())
                                         .onTapGesture { showLyrics = true }
                                         .accessibilityAddTraits(.isButton)
                                         .accessibilityLabel("Show Lyrics")
                                         .accessibilityIdentifier("vinylLyricsToggle")
-                                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                                        .simultaneousGesture(trackSwipeGesture(width: geometry.size.width))
+                                        .transition(.opacity)
                                 }
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: artworkHeight)
                             .contentShape(Rectangle())
-                            .simultaneousGesture(trackSwipeGesture(width: geometry.size.width))
                             .animation(.easeInOut(duration: 0.28), value: showLyrics)
 
                             Spacer(minLength: 8)
@@ -321,6 +329,18 @@ struct PlayerView: View {
         }
     }
 
+    @ViewBuilder
+    private func playerArtwork(diameter: CGFloat, width: CGFloat) -> some View {
+        if artworkStyle == .cd {
+            let side = diameter * 0.84
+            RetroCDPlayer(side: side, page: trackPage) {
+                artworkView(diameter: side * 0.71, width: width)
+            }
+        } else {
+            artworkView(diameter: diameter, width: width)
+        }
+    }
+
     private func artworkView(diameter: CGFloat, width: CGFloat) -> some View {
         let center = trackPage
         var previous = model.player.queue
@@ -332,17 +352,19 @@ struct PlayerView: View {
                 let position = page - center
                 if let song = songs[position + 1] {
                     Group {
-                        if squareArtwork {
+                        if artworkStyle == .square {
                             SongLeadingArtwork(song: song, cornerRadius: 16)
                                 .frame(width: diameter, height: diameter)
                                 .shadow(color: .black.opacity(0.32), radius: 16, y: 10)
                         } else {
                             VinylRecordView(song: song, diameter: diameter,
-                                            isPlaying: position == 0 && model.player.isPlaying)
+                                            isPlaying: position == 0 && model.player.isPlaying,
+                                            isCD: artworkStyle == .cd)
                         }
                     }
                     .id(song.id)
-                    .offset(x: CGFloat(position) * width + cardDragOffset)
+                    .offset(x: (CGFloat(position) * width + cardDragOffset)
+                        * (artworkStyle == .cd ? diameter / max(width, 1) : 1))
                     .transition(.identity)
                     .accessibilityHidden(position != 0)
                 }
@@ -645,7 +667,9 @@ private struct PlayerLyricPreview: View {
             } else if let lyric = currentLyricText {
                 Button(action: onOpen) {
                     Text(lyric)
+                        .font(.system(size: 19))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .foregroundStyle(.white.opacity(0.64))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
@@ -776,7 +800,7 @@ private struct PlayerMoreMenuPanel: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("player.squareArtwork") private var squareArtwork = false
+    @AppStorage("player.artworkStyle") private var artworkStyle = PlayerArtworkStyle.initial
     @State private var isTimerExpanded = false
 
     private var sleepTimerDetail: String? {
@@ -788,13 +812,28 @@ private struct PlayerMoreMenuPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            menuRow(
-                title: squareArtwork ? "Switch to vinyl record" : "Switch to square cover",
-                icon: squareArtwork ? "opticaldisc" : "photo"
-            ) {
-                squareArtwork.toggle()
-                showLyrics = false
-                onDismiss()
+            if artworkStyle != .vinyl {
+                menuRow(title: "Switch to vinyl record", icon: "opticaldisc") {
+                    artworkStyle = .vinyl
+                    showLyrics = false
+                    onDismiss()
+                }
+            }
+
+            if artworkStyle != .square {
+                menuRow(title: "Switch to square cover", icon: "photo") {
+                    artworkStyle = .square
+                    showLyrics = false
+                    onDismiss()
+                }
+            }
+
+            if artworkStyle != .cd {
+                menuRow(title: "Switch to vintage CD player", icon: "opticaldiscdrive") {
+                    artworkStyle = .cd
+                    showLyrics = false
+                    onDismiss()
+                }
             }
 
             separator
@@ -934,6 +973,25 @@ private struct PlayerMoreMenuPanel: View {
 
 // MARK: - Lyrics
 
+private struct LyricCenters: PreferenceKey {
+    static let defaultValue: [CGFloat] = []
+
+    static func reduce(value: inout [CGFloat], nextValue: () -> [CGFloat]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+private struct LyricSnap: ScrollTargetBehavior {
+    let centers: [CGFloat]
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let halfHeight = context.containerSize.height / 2
+        let projected = target.rect.minY + halfHeight
+        guard let nearest = centers.min(by: { abs($0 - projected) < abs($1 - projected) }) else { return }
+        target.rect.origin.y = nearest - halfHeight
+    }
+}
+
 struct LyricsPane: View {
     let lyrics: Lyrics?
     let onlineLookupEnabled: Bool
@@ -943,10 +1001,15 @@ struct LyricsPane: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var followsCurrentLine = true
+    @State private var centeredLine: Int?
+    @State private var rowCenters: [CGFloat] = []
+    private let highlightHeight: CGFloat = 68
+    private let compactLineHeight: CGFloat = 54
     @State private var resumeFollowingTask: Task<Void, Never>?
 
     private var currentIndex: Int? {
-        lyrics?.index(at: model.player.currentTime)
+        guard let lyrics, let index = lyrics.index(at: model.player.currentTime) else { return nil }
+        return lyrics.lines[index].id
     }
 
     var body: some View {
@@ -963,14 +1026,13 @@ struct LyricsPane: View {
             } else if let plain = lyrics?.plainText, !plain.isEmpty {
                 ScrollView(showsIndicators: false) {
                     Text(plain)
-                        .font(.system(size: 16))
+                        .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(.white.opacity(0.62))
                         .lineSpacing(10)
-                        .multilineTextAlignment(.center)
-                        .onTapGesture { }
-                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 60)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 28)
                 }
             } else {
                 VStack(spacing: 10) {
@@ -988,7 +1050,9 @@ struct LyricsPane: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture { onDismiss() }
+        .onTapGesture {
+            if isLoading || lyrics?.isSynced != true { onDismiss() }
+        }
         .accessibilityIdentifier("lyricsPane")
         .onDisappear { resumeFollowingTask?.cancel() }
     }
@@ -1001,36 +1065,54 @@ struct LyricsPane: View {
     }
 
     private func syncedLyrics(_ lyrics: Lyrics) -> some View {
-        ScrollViewReader { proxy in
+        GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
+                VStack(spacing: 0) {
                     ForEach(lyrics.lines) { line in
-                        let isCurrent = line.id == currentIndex
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: isCurrent ? 18 : 15, weight: isCurrent ? .semibold : .regular))
-                            .foregroundStyle(.white.opacity(isCurrent ? 0.95 : 0.34))
-                            .multilineTextAlignment(.center)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                if line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    onDismiss()
-                                } else {
-                                    onSeek(line.time)
+                        lyricRow(line)
+                            .background {
+                                GeometryReader { row in
+                                    Color.clear.preference(key: LyricCenters.self, value: [
+                                        row.frame(in: .named("lyricsContent")).midY
+                                    ])
                                 }
                             }
-                            .frame(maxWidth: .infinity)
-                            .scaleEffect(isCurrent ? 1.02 : 1)
-                            .animation(.easeInOut(duration: 0.25), value: isCurrent)
-                            .id(line.id)
                     }
                 }
-                .padding(.vertical, 120)
-                .padding(.horizontal, 8)
+                .scrollTargetLayout()
+                .padding(.vertical, max(0, (geometry.size.height - compactLineHeight) / 2))
+                .padding(.horizontal, 12)
+                .coordinateSpace(name: "lyricsContent")
+                .onPreferenceChange(LyricCenters.self) { rowCenters = $0 }
+                .background(Color.clear.contentShape(Rectangle()).onTapGesture { onDismiss() })
+            }
+            .scrollPosition(id: $centeredLine, anchor: .center)
+            .scrollTargetBehavior(LyricSnap(centers: rowCenters))
+            .background {
+                if !followsCurrentLine {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(.white.opacity(0.09))
+                        .frame(height: highlightHeight)
+                        .padding(.horizontal, 12)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if !followsCurrentLine, let line = lyrics.lines.first(where: { $0.id == centeredLine }) {
+                    playLineButton(line)
+                        .padding(.trailing, 12)
+                }
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 8)
-                    .onChanged { _ in pauseAutomaticFollowing() }
-                    .onEnded { _ in scheduleFollowingResume(using: proxy) }
+                    .onChanged { value in
+                        if abs(value.translation.height) > abs(value.translation.width) {
+                            pauseAutomaticFollowing()
+                        }
+                    }
+                    .onEnded { _ in
+                        if !followsCurrentLine { scheduleFollowingResume() }
+                    }
             )
             .mask(
                 LinearGradient(
@@ -1044,20 +1126,55 @@ struct LyricsPane: View {
                     endPoint: .bottom
                 )
             )
-            .onChange(of: currentIndex) { _, index in
-                guard followsCurrentLine, let index else { return }
-                if reduceMotion {
-                    proxy.scrollTo(index, anchor: .center)
-                } else {
-                    withAnimation(.easeInOut(duration: 0.35)) {
-                        proxy.scrollTo(index, anchor: .center)
-                    }
-                }
+            .onChange(of: currentIndex) { _, _ in
+                if followsCurrentLine { followPlayback() }
             }
             .onAppear {
-                guard let index = currentIndex else { return }
-                proxy.scrollTo(index, anchor: .center)
+                centeredLine = currentIndex ?? lyrics.lines.first?.id
             }
+        }
+    }
+
+    private func lyricRow(_ line: LyricLine) -> some View {
+        let isCurrent = line.id == currentIndex
+        let selected = followsCurrentLine ? isCurrent : line.id == centeredLine
+        return Text(line.text.isEmpty ? "♪" : line.text)
+            .font(.system(size: isCurrent ? 25 : 20, weight: .semibold))
+            .foregroundStyle(.white.opacity(selected ? 0.96 : 0.43))
+            .multilineTextAlignment(.leading)
+            .lineSpacing(isCurrent ? 6 : 4)
+            .padding(.vertical, isCurrent ? 12 : 8)
+            .padding(.leading, 16)
+            .padding(.trailing, 54)
+            .frame(maxWidth: .infinity, minHeight: isCurrent ? highlightHeight : compactLineHeight, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onDismiss() }
+    }
+
+    private func playLineButton(_ line: LyricLine) -> some View {
+        Button {
+            resumeFollowingTask?.cancel()
+            centeredLine = line.id
+            onSeek(line.time)
+            followsCurrentLine = true
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: "play.fill").font(.system(size: 13))
+                Text(TimeFormatting.duration(line.time)).font(.caption2.monospacedDigit())
+            }
+            .foregroundStyle(.white.opacity(0.82))
+            .frame(width: 54, height: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("playLyricLine")
+    }
+
+    private func followPlayback() {
+        followsCurrentLine = true
+        guard let currentIndex, centeredLine != currentIndex else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+            centeredLine = currentIndex
         }
     }
 
@@ -1066,20 +1183,12 @@ struct LyricsPane: View {
         followsCurrentLine = false
     }
 
-    private func scheduleFollowingResume(using proxy: ScrollViewProxy) {
+    private func scheduleFollowingResume() {
         resumeFollowingTask?.cancel()
         resumeFollowingTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
-            followsCurrentLine = true
-            guard let index = currentIndex else { return }
-            if reduceMotion {
-                proxy.scrollTo(index, anchor: .center)
-            } else {
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    proxy.scrollTo(index, anchor: .center)
-                }
-            }
+            followPlayback()
         }
     }
 }
