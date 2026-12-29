@@ -119,7 +119,7 @@ final class AppModel {
     }
     private var summary = LibrarySummary(.empty)
     @ObservationIgnored private var summaryTask: Task<Void, Never>?
-    var dailySongs: [Song] { summary.dailySongs }
+    @ObservationIgnored private var mixTask: Task<Void, Never>?
     var currentLyrics: Lyrics?
     var lyricsSource: LyricsSource?
     var lyricsLoading = false
@@ -881,8 +881,38 @@ final class AppModel {
         }
     }
 
-    func shuffleAll() {
-        playAll(library.songs, shuffled: true)
+    func playHomeMix(daily: Bool) {
+        mixTask?.cancel()
+        let songs = library.songs
+        guard !songs.isEmpty else { playAll([]); return }
+        let history = homeListening
+        let recent = recentSongs
+        let favorites = favoriteIDs
+        let namespace = artworkNamespace
+        let key = "dailyMix." + namespace
+        let today = Calendar.current.startOfDay(for: Date())
+        let defaults = UserDefaults.standard
+        let ids = defaults.object(forKey: key + ".day") as? Date == today
+            ? defaults.stringArray(forKey: key) ?? [] : []
+        let queue = player.queue
+        mixTask = Task {
+            let tracks = await Task.detached(priority: .userInitiated) {
+                guard daily else { return DailyMix.roam(from: songs, recent: recent) }
+                if ids.count == min(30, songs.count) {
+                    let wanted = Set(ids)
+                    let matches = Dictionary(songs.filter { wanted.contains($0.id) }.map { ($0.id, $0) },
+                                             uniquingKeysWith: { first, _ in first })
+                    if matches.count == ids.count { return ids.compactMap { matches[$0] } }
+                }
+                return DailyMix.songs(from: songs, date: today, history: history, favorites: favorites)
+            }.value
+            guard !Task.isCancelled, namespace == artworkNamespace, queue == player.queue else { return }
+            if daily {
+                defaults.set(tracks.map(\.id), forKey: key)
+                defaults.set(today, forKey: key + ".day")
+            }
+            player.play(songs: tracks, startingAt: 0, shuffle: false, origin: .init(daily ? .dailyMix : .roam))
+        }
     }
 
     func playPlaylist(_ playlist: Playlist, shuffled: Bool = false) {

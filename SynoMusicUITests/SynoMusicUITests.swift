@@ -16,7 +16,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testDemoBrowsePlayAndManage() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20), "Home screen should load in demo mode")
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20), "Home screen should load in demo mode")
         snap("01-home")
 
         // 搜索
@@ -126,8 +126,8 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testHomeQuickPlayCardsStartPlayback() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
-        for identifier in ["homeQuickResume", "homeQuickFavorites", "homeQuickRoam", "homeQuickRecent"] {
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
+        for identifier in ["homeQuickDaily", "homeQuickFavorites", "homeQuickRoam", "homeQuickRecent"] {
             XCTAssertTrue(app.buttons[identifier].exists, "Missing quick-play button \(identifier)")
         }
         XCTAssertFalse(app.buttons["homeAllSongs"].exists, "Quick play should no longer show a More entry")
@@ -144,14 +144,14 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testFavoritesFirstScreen() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         app.buttons["tab-favorites"].tap()
         XCTAssertTrue(app.staticTexts["My favorite music"].waitForExistence(timeout: 10))
         snap("01-favorites")
     }
 
     func testAllSongsShowsArtistArtworkFallback() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         openAllSongs()
         XCTAssertTrue(app.navigationBars["All songs"].waitForExistence(timeout: 10))
         XCTAssertTrue(
@@ -172,7 +172,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testArtistListUsesSharedAvatarFallback() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         app.buttons["tab-artists"].tap()
         XCTAssertTrue(app.staticTexts["Artists"].waitForExistence(timeout: 10))
 
@@ -200,7 +200,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     private func openHomeAlbums() {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         let button = app.buttons["homeAllAlbums"]
         for _ in 0..<4 {
             if button.exists && button.isHittable { break }
@@ -218,7 +218,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testHomeAllSongsOpensSongList() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         openAllSongs()
         XCTAssertTrue(app.navigationBars["All songs"].waitForExistence(timeout: 10))
 
@@ -257,7 +257,7 @@ final class SynoMusicUITests: XCTestCase {
         app.launchArguments = ["-reset", "-demo"] + englishLaunchArguments
         app.launch()
 
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         app.buttons["tab-playlists"].tap()
         XCTAssertTrue(app.staticTexts["My Playlists"].waitForExistence(timeout: 10))
 
@@ -286,7 +286,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testBottomTabsReturnToModuleHome() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
 
         app.buttons["tab-playlists"].tap()
         let albums = app.descendants(matching: .any)["allAlbumsShortcut"]
@@ -298,7 +298,7 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["songRow-demo-1"].waitForExistence(timeout: 10))
 
         app.buttons["tab-home"].tap()
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.navigationBars["All Albums"].waitForNonExistence(timeout: 10))
         app.buttons["tab-playlists"].tap()
         XCTAssertTrue(albums.waitForExistence(timeout: 10))
@@ -311,7 +311,7 @@ final class SynoMusicUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["All Albums"].waitForNonExistence(timeout: 10))
 
         app.buttons["tab-home"].tap()
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 10))
         openAllSongs()
         XCTAssertTrue(app.navigationBars["All songs"].waitForExistence(timeout: 10))
         app.buttons["tab-playlists"].tap()
@@ -320,7 +320,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testHorizontalSwipesDoNotSwitchModules() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         for tab in ["home", "playlists", "favorites", "artists", "profile"] {
             app.buttons["tab-\(tab)"].tap()
             XCTAssertTrue(app.buttons["tab-\(tab)"].isSelected)
@@ -332,7 +332,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testRightEdgeSwipeReturnsToPreviousPage() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         openAllSongs()
         XCTAssertTrue(app.navigationBars["All songs"].waitForExistence(timeout: 10))
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
@@ -346,7 +346,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testVerticalScrollDoesNotSwitchModule() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         let end = start.withOffset(CGVector(dx: -45, dy: -220))
         start.press(forDuration: 0.05, thenDragTo: end)
@@ -369,7 +369,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     private func assertLastSongClearsBottomChrome(snapshotName: String) {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         openAllSongs()
         XCTAssertTrue(app.navigationBars["All songs"].waitForExistence(timeout: 10))
 
@@ -397,7 +397,7 @@ final class SynoMusicUITests: XCTestCase {
     }
 
     func testDetailSwipeDoesNotSwitchModule() throws {
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         app.buttons["tab-playlists"].tap()
         let playlist = app.descendants(matching: .any)["gridPlaylist-demo-playlist-1"]
         XCTAssertTrue(playlist.waitForExistence(timeout: 10))
@@ -464,7 +464,7 @@ final class SynoMusicUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-demo", "-autoplay"] + englishLaunchArguments
         app.launch()
-        XCTAssertTrue(app.buttons["homeQuickResume"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["homeQuickDaily"].waitForExistence(timeout: 20))
         sleep(2)
         let metric = XCTOSSignpostMetric.scrollingAndDecelerationMetric
         measure(metrics: [metric]) {

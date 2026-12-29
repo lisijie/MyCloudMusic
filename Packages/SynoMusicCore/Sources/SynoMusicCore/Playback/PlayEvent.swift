@@ -2,6 +2,7 @@ import Foundation
 
 public struct PlayOrigin: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable {
+        case dailyMix, roam
         case library, artist, album, playlist, search, favorites, recent, recentlyAdded, queue, cache
     }
 

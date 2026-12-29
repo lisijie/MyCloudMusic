@@ -5,7 +5,6 @@ public struct LibrarySummary: Sendable {
     public let artists: [Artist]
     public let popularArtists: [Artist]
     public let recentlyAdded: [Song]
-    public let dailySongs: [Song]
     public let homeArtworkSongs: [Song]
     public let artworkSources: [SongArtworkSource]
     public let songsByID: [String: Song]
@@ -22,7 +21,6 @@ public struct LibrarySummary: Sendable {
         let dated = library.songs.filter { $0.addedAt != nil }
         recentlyAdded = dated.isEmpty ? Array(library.songs.suffix(4).reversed())
             : Array(dated.sorted { ($0.addedAt ?? .distantPast) > ($1.addedAt ?? .distantPast) }.prefix(4))
-        dailySongs = DailyMix.songs(from: library.songs, limit: 30)
         homeArtworkSongs = library.songs.distinctArtworkSongs(limit: 4)
         artworkSources = library.artworkSources(artists: artists, albums: albums)
         songsByID = Dictionary(library.songs.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

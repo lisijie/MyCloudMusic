@@ -491,7 +491,7 @@ public actor MusicDatabase {
         var result = HomeListening()
         let now = Date()
         let plays = try SQLiteStatement(database: connection.handle, sql: """
-            SELECT s.id, s.artist, s.album, s.album_artist, COALESCE(r.score, r.play_count), r.played_at
+            SELECT s.id, s.artist, s.album, s.album_artist, COALESCE(r.score, r.play_count), r.played_at, r.play_count
             FROM recent_plays r JOIN songs s ON s.id = r.song_id
             WHERE r.scope = ?
         """)
@@ -500,7 +500,7 @@ public actor MusicDatabase {
             guard let date = plays.date(5) else { continue }
             let song = Song(id: plays.text(0), title: "", artist: plays.text(1),
                             album: plays.text(2), albumArtist: plays.text(3))
-            result.add(song, count: plays.double(4), lastPlayed: date, now: now)
+            result.add(song, count: plays.double(4), lastPlayed: date, now: now, plays: plays.int(6))
         }
         let members = try SQLiteStatement(database: connection.handle, sql: """
             SELECT ps.playlist_id, ps.song_id FROM local_playlist_songs ps

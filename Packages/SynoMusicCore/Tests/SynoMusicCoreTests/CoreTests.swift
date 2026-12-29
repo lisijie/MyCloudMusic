@@ -119,6 +119,39 @@ final class DemoContentTests: XCTestCase {
         XCTAssertEqual(paper?.sectionKey, "Z")
     }
 
+    func testDailyMixBalancesListeningHistoryAndDiscovery() {
+        let now = Date()
+        var history = HomeListening()
+        var songs = [Song]()
+        for group in ["recent", "old", "unheard", "added"] {
+            for index in 0..<20 {
+                let song = Song(id: "\(group)-\(index)", title: "", artist: group, album: "",
+                                addedAt: group == "added" ? now : nil)
+                songs.append(song)
+                if group == "recent" || group == "old" {
+                    let date = group == "old" ? now.addingTimeInterval(-100 * 86400) : now
+                    history.add(song, count: 5, lastPlayed: date, now: now, plays: 5)
+                }
+            }
+        }
+        let mix = DailyMix.songs(from: songs, date: now, history: history)
+        XCTAssertEqual(Set(mix.map(\.id)).count, 30)
+        XCTAssertEqual(Dictionary(grouping: mix, by: \.artist).mapValues(\.count),
+                       ["recent": 12, "old": 7, "unheard": 6, "added": 5])
+        XCTAssertEqual(DailyMix.songs(from: [songs[0], songs[0], songs[1]]).count, 2)
+    }
+
+    func testRoamDefersRecentTracksAndSeparatesArtists() {
+        let songs = (0..<10).map { Song(id: String($0), title: "", artist: String($0 % 2), album: "") }
+        let mix = DailyMix.roam(from: songs + songs, recent: Array(songs.prefix(2)))
+        XCTAssertEqual(Set(mix.map(\.id)).count, 10)
+        XCTAssertEqual(mix.count, 10)
+        XCTAssertEqual(Set(mix.suffix(2).map(\.id)), ["0", "1"])
+        XCTAssertNotEqual(mix.first?.artist, songs[0].artist)
+        XCTAssertTrue(zip(mix, mix.dropFirst()).allSatisfy { $0.artist != $1.artist })
+        XCTAssertEqual(DailyMix.roam(from: [songs[0]], recent: songs), [songs[0]])
+    }
+
     func testDailyMixIsStableWithinADay() {
         var components = DateComponents()
         components.year = 2026

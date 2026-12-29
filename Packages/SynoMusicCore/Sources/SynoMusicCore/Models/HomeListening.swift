@@ -2,6 +2,9 @@ import Foundation
 
 public struct HomeListening: Sendable {
     private var songs: [String: Double] = [:]
+    var lastPlayedAt: [String: Date] = [:]
+    var playCounts: [String: Int] = [:]
+    func score(for id: String) -> Double { songs[id, default: 0] }
     private var albums: [String: Double] = [:]
     private var artists: [String: Double] = [:]
     private var playlists: [String: Double] = [:]
@@ -12,7 +15,9 @@ public struct HomeListening: Sendable {
         score * exp2(-max(0, now.timeIntervalSince(date)) / (30 * 86_400))
     }
 
-    mutating func add(_ song: Song, count: Double, lastPlayed: Date, now: Date) {
+    mutating func add(_ song: Song, count: Double, lastPlayed: Date, now: Date, plays: Int = 1) {
+        lastPlayedAt[song.id] = lastPlayed
+        playCounts[song.id] = plays
         let score = Self.decay(count, from: lastPlayed, to: now)
         songs[song.id] = score
         albums[song.albumKey, default: 0] += score

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The four quick-play actions on the home screen.
 enum HomeQuickPlayKind {
-    case resume
+    case daily
     case favorites
     case shuffle
     case recent
@@ -17,7 +17,7 @@ private struct HomeQuickPalette {
     /// A restrained accent used for the soft corner wash and the icon tile.
     var tint: Color {
         switch kind {
-        case .resume: return Color(hex: 0x4F9BA8)
+        case .daily: return Color(hex: 0x4F9BA8)
         case .favorites: return Color(hex: 0xEA4769)
         case .shuffle: return Color(hex: 0x7B6BF0)
         case .recent: return Color(hex: 0x2E9FB1)
@@ -26,7 +26,7 @@ private struct HomeQuickPalette {
 
     var washOpacity: Double {
         switch kind {
-        case .resume: return isDark ? 0.12 : 0.055
+        case .daily: return isDark ? 0.12 : 0.055
         case .favorites: return isDark ? 0.11 : 0.055
         case .shuffle: return isDark ? 0.13 : 0.06
         case .recent: return isDark ? 0.11 : 0.055
@@ -92,6 +92,18 @@ struct HomeQuickPlayCard<Icon: View>: View {
 }
 
 // MARK: - Icon tiles
+
+struct HomeDailyIconTile: View {
+    var body: some View {
+        HomeQuickIconTile(
+            colors: [Color(hex: 0x54C6BC), Color(hex: 0x287D97)],
+            shadow: Color(hex: 0x287D97)
+        ) {
+            Image(systemName: "calendar")
+                .font(.system(size: 22, weight: .semibold))
+        }
+    }
+}
 
 struct HomeFavoritesIconTile: View {
     var body: some View {

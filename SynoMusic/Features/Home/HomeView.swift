@@ -168,7 +168,7 @@ private struct HomeQuickPlaySection: View {
             HomeSectionHeader(title: "Quick play") {}
 
             LazyVGrid(columns: columns, spacing: 10) {
-                resumeButton
+                dailyButton
                 favoritesButton
                 shuffleButton
                 recentlyAddedButton
@@ -178,21 +178,21 @@ private struct HomeQuickPlaySection: View {
 
     // MARK: Actions
 
-    private var resumeButton: some View {
+    private var dailyButton: some View {
         Button {
             Haptics.tap()
-            resumeLastMix()
+            model.playHomeMix(daily: true)
         } label: {
             HomeQuickPlayCard(
-                kind: .resume,
-                title: Text("Keep listening"),
-                subtitle: resumeSubtitle
+                kind: .daily,
+                title: Text("Daily Mix"),
+                subtitle: Text("Picked for you today")
             ) {
-                resumeArtwork
+                HomeDailyIconTile()
             }
         }
         .buttonStyle(PressableButtonStyle())
-        .accessibilityIdentifier("homeQuickResume")
+        .accessibilityIdentifier("homeQuickDaily")
     }
 
     private var favoritesButton: some View {
@@ -215,12 +215,12 @@ private struct HomeQuickPlaySection: View {
     private var shuffleButton: some View {
         Button {
             Haptics.tap()
-            model.shuffleAll()
+            model.playHomeMix(daily: false)
         } label: {
             HomeQuickPlayCard(
                 kind: .shuffle,
                 title: Text("Music roam"),
-                subtitle: Text("Shuffle through your NAS library")
+                subtitle: Text("Smart shuffle")
             ) {
                 HomeRoamIconTile()
             }
@@ -246,34 +246,6 @@ private struct HomeQuickPlaySection: View {
         .accessibilityIdentifier("homeQuickRecent")
     }
 
-    private func resumeLastMix() {
-        guard let song = model.recentSongs.first else {
-            model.playAll([])
-            return
-        }
-        if model.player.currentSong?.id == song.id {
-            // The last queue is still loaded: continue where it stopped.
-            if !model.player.isPlaying {
-                model.player.resume()
-            }
-            model.showPlayer = true
-        } else {
-            model.play(song, context: model.recentSongs, origin: .init(.recent))
-        }
-    }
-
-    // MARK: Copy
-
-    private var resumeSubtitle: Text {
-        guard let song = model.recentSongs.first else {
-            return Text("Nothing played yet")
-        }
-        if let date = model.lastPlayedAt {
-            return Text("Played \(relativeText(date)) · \(song.unknownSafeArtist)")
-        }
-        return Text(verbatim: song.unknownSafeArtist)
-    }
-
     private var recentlyAddedSubtitle: Text {
         let count = model.recentlyAddedCount
         if let date = model.recentlyAddedUpdatedAt {
@@ -286,29 +258,6 @@ private struct HomeQuickPlaySection: View {
         var style = Date.RelativeFormatStyle(presentation: .named, unitsStyle: .abbreviated)
         style.locale = locale
         return date.formatted(style)
-    }
-
-    // MARK: Artwork
-
-    @ViewBuilder
-    private var resumeArtwork: some View {
-        ZStack {
-            if let song = model.recentSongs.first {
-                SongArtwork(song: song, cornerRadius: 12, showsTitle: false)
-            } else {
-                StaticArtwork(seed: StableHash.seed("home-resume"), title: "", cornerRadius: 12)
-            }
-        }
-        .frame(width: 42, height: 42)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.26), lineWidth: 0.8)
-        )
-        .overlay(alignment: .bottomTrailing) {
-            HomeQuickPlayBadge()
-                .offset(x: 3, y: 3)
-        }
     }
 }
 

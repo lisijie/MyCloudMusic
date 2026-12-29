@@ -126,12 +126,66 @@ public struct SeededGenerator: RandomNumberGenerator {
 }
 
 public enum DailyMix {
-    /// A stable daily shuffle of the library, used by the "每日推荐" card.
-    public static func songs(from songs: [Song], date: Date = Date(), limit: Int = 30) -> [Song] {
-        guard !songs.isEmpty else { return [] }
-        let day = Calendar(identifier: .gregorian).ordinality(of: .day, in: .era, for: date) ?? 0
-        let year = Calendar(identifier: .gregorian).component(.year, from: date)
-        let seed = UInt64(year * 1000 + day)
-        return Array(songs.shuffled(seed: seed).prefix(limit))
+    public static func songs(from songs: [Song], date: Date = Date(), limit: Int = 30,
+                             history: HomeListening = .init(), favorites: Set<String> = []) -> [Song] {
+        guard !songs.isEmpty, limit > 0 else { return [] }
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: date)
+        let cutoff = calendar.date(byAdding: .day, value: -90, to: day) ?? day
+        var rng = SeededGenerator(seed: UInt64(bitPattern: Int64(day.timeIntervalSince1970)))
+        let pool = songs.shuffled(using: &rng)
+        let size = min(limit, songs.count)
+        var selected = Set<String>()
+        var picks = [Song]()
+        func take(_ candidates: [Song], _ quota: Int) {
+            let target = min(size, picks.count + quota)
+            for song in candidates {
+                if picks.count == target { break }
+                if selected.insert(song.id).inserted { picks.append(song) }
+            }
+        }
+        // Reserve new releases first because many are also unplayed.
+        let recent = pool.filter { $0.addedAt != nil }.sorted {
+            ($0.addedAt ?? .distantPast) > ($1.addedAt ?? .distantPast)
+        }.prefix(30)
+        let familiar = pool.filter { (history.lastPlayedAt[$0.id] ?? .distantPast) >= cutoff }
+        let forgotten = pool.filter {
+            guard let last = history.lastPlayedAt[$0.id], last < cutoff else { return false }
+            return history.playCounts[$0.id, default: 0] > 1 || favorites.contains($0.id)
+        }
+        let newCount = (size * 15 + 50) / 100
+        let familiarCount = (size * 40 + 50) / 100
+        let unheardCount = (size * 20 + 50) / 100
+        take(recent.shuffled(using: &rng), newCount)
+        func preference(_ song: Song) -> Double {
+            history.score(for: song.id) + (favorites.contains(song.id) ? 1 : 0)
+        }
+        take(familiar.sorted { preference($0) > preference($1) }, familiarCount)
+        take(forgotten.sorted { history.playCounts[$0.id, default: 0] > history.playCounts[$1.id, default: 0] },
+             max(0, size - newCount - familiarCount - unheardCount))
+        let newIDs = Set(recent.map(\.id))
+        let unheard = pool.filter { history.lastPlayedAt[$0.id] == nil }
+        take(unheard.filter { !newIDs.contains($0.id) } + unheard.filter { newIDs.contains($0.id) }, unheardCount)
+        take(pool, size)
+        return picks.shuffled(using: &rng)
+    }
+
+    public static func roam(from songs: [Song], recent: [Song]) -> [Song] {
+        var seen = Set<String>()
+        let pool = songs.filter { seen.insert($0.id).inserted }.shuffled()
+        let deferred = Set(recent.prefix(min(30, pool.count / 2)).map(\.id))
+        var result = pool.filter { !deferred.contains($0.id) } + pool.filter { deferred.contains($0.id) }
+        var previous = recent.first?.artistKey
+        // Bound lookahead so even an entire library by one artist stays linear.
+        let boundary = pool.count - deferred.intersection(seen).count
+        for i in result.indices {
+            let end = min(i + 32, i < boundary ? boundary : result.count)
+            if result[i].artistKey == previous,
+               let next = ((i + 1)..<end).first(where: { result[$0].artistKey != previous }) {
+                result.swapAt(i, next)
+            }
+            previous = result[i].artistKey
+        }
+        return result
     }
 }
