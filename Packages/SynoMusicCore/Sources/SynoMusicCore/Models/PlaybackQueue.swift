@@ -271,6 +271,7 @@ public struct PlaybackQueue: Codable, Sendable, Equatable {
 /// A durable transport snapshot. Persisting the queue itself preserves the
 /// shuffled order instead of generating a different order after relaunch.
 public struct PlaybackSnapshot: Codable, Sendable, Equatable {
+    public var origin: PlayOrigin?
     public var queue: PlaybackQueue
     public var position: TimeInterval
 

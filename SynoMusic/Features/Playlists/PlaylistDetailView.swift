@@ -134,6 +134,7 @@ struct SmartSongCollectionView: View {
     let icon: String
     let colors: [Color]
     let songs: [Song]
+    let origin: PlayOrigin
     let emptyTitle: LocalizedStringKey
     let emptyMessage: LocalizedStringKey
 
@@ -153,8 +154,8 @@ struct SmartSongCollectionView: View {
 
                 if !songs.isEmpty {
                     HStack(spacing: 10) {
-                        PlayAllButton { model.playAll(displaySongs) }
-                        ShuffleButton { model.playAll(displaySongs, shuffled: true) }
+                        PlayAllButton { model.playAll(displaySongs, origin: origin) }
+                        ShuffleButton { model.playAll(displaySongs, shuffled: true, origin: origin) }
                         Spacer()
                     }
                 }
@@ -171,7 +172,7 @@ struct SmartSongCollectionView: View {
                     )
                     .padding(.top, 8)
                 } else {
-                    SongList(songs: displaySongs, showAlbum: true)
+                    SongList(songs: displaySongs, origin: origin, showAlbum: true)
                 }
             }
             .padding(.horizontal, 18)
@@ -224,6 +225,7 @@ struct SmartSongCollectionView: View {
 
 struct PlaylistDetailView: View {
     let playlist: Playlist
+    private var origin: PlayOrigin { .init(.playlist, id: currentPlaylist.id) }
 
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -399,11 +401,11 @@ struct PlaylistDetailView: View {
     private var actions: some View {
         HStack(spacing: 10) {
             PlayAllButton {
-                model.playAll(playableSongs)
+                model.playAll(playableSongs, origin: origin)
             }
             .disabled(playableSongs.isEmpty)
             ShuffleButton {
-                model.playAll(playableSongs, shuffled: true)
+                model.playAll(playableSongs, shuffled: true, origin: origin)
             }
             .disabled(playableSongs.isEmpty)
             if canEdit {
@@ -424,7 +426,7 @@ struct PlaylistDetailView: View {
             Spacer()
             Menu {
                 Button {
-                    model.playAll(playableSongs, shuffled: true)
+                    model.playAll(playableSongs, shuffled: true, origin: origin)
                 } label: {
                     Label("Shuffle", systemImage: "shuffle")
                 }
@@ -463,6 +465,7 @@ struct PlaylistDetailView: View {
         SongList(
             songs: displaySongs,
             context: playableSongs,
+            origin: origin,
             showAlbum: true,
             playlistID: canEdit ? currentPlaylist.id : nil
         )

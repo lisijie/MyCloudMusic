@@ -301,13 +301,28 @@ public actor MusicDatabase {
         )
         """, on: connection)
         try execute("CREATE INDEX IF NOT EXISTS idx_recent_plays ON recent_plays(scope, played_at DESC)", on: connection)
+        for definition in ["first_played_at REAL", "total_seconds REAL NOT NULL DEFAULT 0",
+                           "skip_count INTEGER NOT NULL DEFAULT 0", "score REAL"] {
+            try addColumnIfNeeded(String(definition.prefix { $0 != " " }), definition: definition,
+                                  to: "recent_plays", on: connection)
+        }
+        try execute("""
+        CREATE TABLE IF NOT EXISTS play_events (
+            id TEXT PRIMARY KEY, scope TEXT NOT NULL, song_id TEXT NOT NULL,
+            started_at REAL NOT NULL, played_seconds REAL NOT NULL, duration REAL NOT NULL,
+            source_type TEXT NOT NULL, source_id TEXT, is_repeat INTEGER NOT NULL,
+            is_skipped INTEGER NOT NULL, finished INTEGER NOT NULL
+        )
+        """, on: connection)
+        try execute("CREATE INDEX IF NOT EXISTS idx_events_time ON play_events(scope, started_at DESC)", on: connection)
+        try execute("CREATE INDEX IF NOT EXISTS idx_events_song ON play_events(scope, song_id, started_at DESC)", on: connection)
         try execute("""
         CREATE TABLE IF NOT EXISTS app_meta (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
         )
         """, on: connection)
-        try execute("PRAGMA user_version = 2", on: connection)
+        try execute("PRAGMA user_version = 3", on: connection)
     }
 
     // MARK: - Library
@@ -476,7 +491,7 @@ public actor MusicDatabase {
         var result = HomeListening()
         let now = Date()
         let plays = try SQLiteStatement(database: connection.handle, sql: """
-            SELECT s.id, s.artist, s.album, s.album_artist, r.play_count, r.played_at
+            SELECT s.id, s.artist, s.album, s.album_artist, COALESCE(r.score, r.play_count), r.played_at
             FROM recent_plays r JOIN songs s ON s.id = r.song_id
             WHERE r.scope = ?
         """)
@@ -485,7 +500,7 @@ public actor MusicDatabase {
             guard let date = plays.date(5) else { continue }
             let song = Song(id: plays.text(0), title: "", artist: plays.text(1),
                             album: plays.text(2), albumArtist: plays.text(3))
-            result.add(song, count: plays.int(4), lastPlayed: date, now: now)
+            result.add(song, count: plays.double(4), lastPlayed: date, now: now)
         }
         let members = try SQLiteStatement(database: connection.handle, sql: """
             SELECT ps.playlist_id, ps.song_id FROM local_playlist_songs ps
@@ -531,26 +546,101 @@ public actor MusicDatabase {
     }
 
     public func recordPlay(_ song: Song, scope: LibraryScope) throws {
+        var event = PlayEvent(song: song, origin: PlayOrigin(.library), startedAt: Date(),
+                              isRepeat: false, duration: song.duration)
+        event.finished = true
+        try savePlay(event, scope: scope)
+    }
+
+    // A checkpoint contains cumulative listening time for one play. Only credit the delta.
+    @discardableResult
+    public func savePlay(_ event: PlayEvent, scope: LibraryScope) throws -> Bool {
+        let song = event.song
+        var inserted = false
         try transaction {
-            try upsertSong(song, inLibrary: nil, sortOrder: nil)
+            let previous = try SQLiteStatement(database: connection.handle, sql: """
+                SELECT played_seconds, finished FROM play_events WHERE id = ? AND scope = ? AND song_id = ?
+            """)
+            previous.bind(1, event.id.uuidString)
+            previous.bind(2, scope.rawValue)
+            previous.bind(3, song.id)
+            inserted = try !previous.step()
+            let prior = inserted ? 0 : previous.double(0)
+            guard inserted || (previous.int(1) == 0 && event.playedSeconds >= prior) else { return }
+            if inserted { try upsertSong(song, inLibrary: nil, sortOrder: nil) }
+            let skipped = event.finished && event.skipped ? 1 : 0
+            let detail = try SQLiteStatement(database: connection.handle, sql: """
+                INSERT INTO play_events (id, scope, song_id, started_at, played_seconds, duration,
+                    source_type, source_id, is_repeat, is_skipped, finished)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET played_seconds = excluded.played_seconds,
+                    duration = excluded.duration, is_skipped = excluded.is_skipped, finished = excluded.finished
+                WHERE scope = excluded.scope AND song_id = excluded.song_id
+            """)
+            detail.bind(1, event.id.uuidString)
+            detail.bind(2, scope.rawValue)
+            detail.bind(3, song.id)
+            detail.bind(4, event.startedAt)
+            detail.bind(5, event.playedSeconds)
+            detail.bind(6, event.duration)
+            detail.bind(7, event.origin.kind.rawValue)
+            detail.bind(8, event.origin.id)
+            detail.bind(9, event.isRepeat ? 1 : 0)
+            detail.bind(10, skipped)
+            detail.bind(11, event.finished ? 1 : 0)
+            try detail.step()
+            guard sqlite3_changes(connection.handle) == 1 else { return }
+            if !inserted {
+                let update = try SQLiteStatement(database: connection.handle, sql: """
+                    UPDATE recent_plays SET total_seconds = total_seconds + ?, skip_count = skip_count + ?
+                    WHERE song_id = ? AND scope = ?
+                """)
+                update.bind(1, event.playedSeconds - prior)
+                update.bind(2, skipped)
+                update.bind(3, song.id)
+                update.bind(4, scope.rawValue)
+                try update.step()
+                return
+            }
+            let stats = try SQLiteStatement(database: connection.handle, sql: """
+                SELECT played_at, COALESCE(score, play_count) FROM recent_plays WHERE song_id = ? AND scope = ?
+            """)
+            stats.bind(1, song.id)
+            stats.bind(2, scope.rawValue)
+            var score = 1.0
+            if try stats.step(), let last = stats.date(0) {
+                let latest = max(last, event.startedAt)
+                score = HomeListening.decay(stats.double(1), from: last, to: latest)
+                    + HomeListening.decay(1, from: event.startedAt, to: latest)
+            }
             let statement = try SQLiteStatement(database: connection.handle, sql: """
-                INSERT INTO recent_plays (song_id, scope, played_at, play_count)
-                VALUES (?, ?, ?, 1)
+                INSERT INTO recent_plays (song_id, scope, played_at, play_count, first_played_at,
+                                          total_seconds, skip_count, score)
+                VALUES (?, ?, ?, 1, ?, ?, ?, ?)
                 ON CONFLICT(song_id, scope) DO UPDATE SET
-                    played_at = excluded.played_at,
+                    played_at = MAX(played_at, excluded.played_at),
+                    first_played_at = MIN(first_played_at, excluded.first_played_at),
+                    total_seconds = total_seconds + excluded.total_seconds,
+                    skip_count = skip_count + excluded.skip_count, score = excluded.score,
                     play_count = recent_plays.play_count + 1
             """)
             statement.bind(1, song.id)
             statement.bind(2, scope.rawValue)
-            statement.bind(3, Date())
+            statement.bind(3, event.startedAt)
+            statement.bind(4, event.startedAt)
+            statement.bind(5, event.playedSeconds)
+            statement.bind(6, skipped)
+            statement.bind(7, score)
             try statement.step()
         }
+        return inserted
     }
 
     public func clearRecent(scope: LibraryScope) throws {
-        let statement = try SQLiteStatement(database: connection.handle, sql: "DELETE FROM recent_plays WHERE scope = ?")
-        statement.bind(1, scope.rawValue)
-        try statement.step()
+        try transaction {
+            try execute("DELETE FROM play_events WHERE scope = ?", parameters: [scope.rawValue])
+            try execute("DELETE FROM recent_plays WHERE scope = ?", parameters: [scope.rawValue])
+        }
         try pruneOrphanSongs()
     }
 
@@ -999,6 +1089,7 @@ public actor MusicDatabase {
         try transaction {
             try execute("DELETE FROM favorites")
             try execute("DELETE FROM recent_plays")
+            try execute("DELETE FROM play_events")
             try execute("DELETE FROM local_playlist_songs")
             try execute("DELETE FROM local_playlist_sync")
             try execute("DELETE FROM local_playlists")

@@ -243,9 +243,10 @@ final class AppModel {
         player.onTrackChanged = { [weak self] song in
             self?.startLyricsLoad(for: song)
         }
-        player.onPlaybackRecorded = { [weak self] song in
+        player.onPlaybackRecorded = { [weak self] event in
+            guard let scope = self?.activeScope else { return }
             Task { @MainActor [weak self] in
-                await self?.recordPlayback(song)
+                await self?.recordPlayback(event, scope: scope)
             }
         }
         player.onSourceResolved = { [weak self] song, source in
@@ -857,26 +858,26 @@ final class AppModel {
 
     // MARK: - Playback
 
-    func play(_ song: Song, context: [Song]? = nil) {
+    func play(_ song: Song, context: [Song]? = nil, origin: PlayOrigin = .init(.library)) {
         if let context, !context.isEmpty,
            let index = context.firstIndex(where: { $0.id == song.id }) {
-            player.play(songs: context, startingAt: index)
+            player.play(songs: context, startingAt: index, origin: origin)
         } else if let index = library.songs.firstIndex(where: { $0.id == song.id }), (context?.isEmpty ?? true) {
-            player.play(songs: library.songs, startingAt: index)
+            player.play(songs: library.songs, startingAt: index, origin: origin)
         } else {
-            player.play(song: song)
+            player.play(songs: [song], startingAt: 0, origin: origin)
         }
     }
 
-    func playAll(_ songs: [Song], shuffled: Bool = false) {
+    func playAll(_ songs: [Song], shuffled: Bool = false, origin: PlayOrigin = .init(.library)) {
         guard !songs.isEmpty else {
             showToast(String(localized: "No songs here yet"), icon: "music.note")
             return
         }
         if shuffled {
-            player.playShuffled(songs)
+            player.playShuffled(songs, origin: origin)
         } else {
-            player.play(songs: songs, startingAt: 0)
+            player.play(songs: songs, startingAt: 0, origin: origin)
         }
     }
 
@@ -892,11 +893,7 @@ final class AppModel {
                 showToast(tracks.isEmpty ? String(localized: "This playlist has no songs yet") : String(localized: "Playlist songs need to be re-linked"), icon: "music.note")
                 return
             }
-            if shuffled {
-                player.playShuffled(songs)
-            } else {
-                player.play(songs: songs, startingAt: 0)
-            }
+            playAll(songs, shuffled: shuffled, origin: .init(.playlist, id: playlist.id))
         }
     }
 
@@ -908,12 +905,12 @@ final class AppModel {
 
     func playAlbum(_ album: Album, shuffled: Bool = false) {
         let songs = library.songs(inAlbum: album)
-        playAll(songs, shuffled: shuffled)
+        playAll(songs, shuffled: shuffled, origin: .init(.album, id: album.id))
     }
 
     func playArtist(_ artist: Artist, shuffled: Bool = false) {
         let songs = library.songs(byArtist: artist)
-        playAll(songs, shuffled: shuffled)
+        playAll(songs, shuffled: shuffled, origin: .init(.artist, id: artist.id))
     }
 
     func playlistSongs(for playlist: Playlist) async -> [Song] {
@@ -1578,16 +1575,15 @@ final class AppModel {
         lyricsLoading = false
     }
 
-    private func recordPlayback(_ song: Song) async {
-        let scope = activeScope
+    private func recordPlayback(_ event: PlayEvent, scope: LibraryScope) async {
         let generation = syncGeneration
-        try? await database.recordPlay(song, scope: scope)
+        guard (try? await database.savePlay(event, scope: scope)) == true else { return }
         let recent = try? await database.recent(limit: 30, scope: scope)
         let listening = try? await database.homeListening(scope: scope)
         guard generation == syncGeneration, scope == activeScope else { return }
         if let recent { recentSongs = recent }
         if let listening { homeListening = listening }
-        lastPlayedAt = Date()
+        lastPlayedAt = event.startedAt
     }
 
     // MARK: - Search

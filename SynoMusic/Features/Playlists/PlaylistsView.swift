@@ -115,6 +115,7 @@ struct PlaylistsView: View {
                     icon: "clock.fill",
                     colors: [Color(hex: 0x34445F), Color(hex: 0x6888AE)],
                     songs: model.recentSongs,
+                    origin: .init(.recent),
                     emptyTitle: "No play history yet",
                     emptyMessage: "After you play a song, recently played music will appear here automatically."
                 )
@@ -146,6 +147,7 @@ struct PlaylistsView: View {
                     icon: "internaldrive.fill",
                     colors: [Color(hex: 0x506E5B), Color(hex: 0x94B59A)],
                     songs: model.localSongs,
+                    origin: .init(.cache),
                     emptyTitle: "No local cache yet",
                     emptyMessage: "Favorite songs are cached first. Cached songs will appear here."
                 )

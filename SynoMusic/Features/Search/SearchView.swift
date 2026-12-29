@@ -244,13 +244,14 @@ struct SearchView: View {
                         resultHeader("Songs", count: results.songs.count)
                         if category == .songs {
                             HStack(spacing: 10) {
-                                PlayAllButton { model.playAll(results.songs) }
-                                ShuffleButton { model.playAll(results.songs, shuffled: true) }
+                                PlayAllButton { model.playAll(results.songs, origin: .init(.search)) }
+                                ShuffleButton { model.playAll(results.songs, shuffled: true, origin: .init(.search)) }
                             }
                         }
                         SongList(
                             songs: Array(results.songs.prefix(visibleSongCount)),
                             context: results.songs,
+                            origin: .init(.search),
                             showsIndex: false,
                             showAlbum: true,
                             showDuration: false

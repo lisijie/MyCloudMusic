@@ -1,4 +1,5 @@
 import XCTest
+import SQLite3
 @testable import SynoMusicCore
 
 final class MusicDatabaseTests: XCTestCase {
@@ -20,6 +21,75 @@ final class MusicDatabaseTests: XCTestCase {
 
     private func makeDatabase() throws -> MusicDatabase {
         try MusicDatabase(directory: directory)
+    }
+
+    func testPlaybackCheckpointsAndScope() async throws {
+        let db = try makeDatabase()
+        let track = song("1")
+        var event = PlayEvent(song: track, origin: .init(.playlist, id: "mix"), startedAt: Date(),
+                              isRepeat: true, duration: 60)
+        try await db.savePlay(event, scope: .live)
+        event.playedSeconds = 10
+        try await db.savePlay(event, scope: .live)
+        try await db.savePlay(event, scope: .live)
+        event.playedSeconds = 25
+        event.finished = true
+        event.skipped = true
+        try await db.savePlay(event, scope: .live)
+        try await db.savePlay(event, scope: .live)
+        try await db.recordPlay(track, scope: .demo)
+        try assertRows("""
+            SELECT 1 FROM play_events e JOIN recent_plays r USING (song_id, scope)
+            WHERE e.scope='live' AND source_id='mix' AND source_type='playlist' AND is_repeat=1
+            AND is_skipped=1 AND finished=1 AND played_seconds=25 AND total_seconds=25
+            AND play_count=1 AND skip_count=1 AND first_played_at=started_at AND score=1
+        """, count: 1)
+        try await db.clearRecent(scope: .live)
+        try assertRows("SELECT 1 FROM play_events WHERE scope='live'", count: 0)
+        try assertRows("SELECT 1 FROM play_events WHERE scope='demo'", count: 1)
+        try await db.reset()
+        try assertRows("SELECT 1 FROM play_events", count: 0)
+    }
+
+    func testLegacyPlayCountDecaysWithoutReactivatingOldPlays() async throws {
+        let now = Date(timeIntervalSince1970: 1800000000)
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(directory.appendingPathComponent("music.sqlite3").path, &handle), SQLITE_OK)
+        let sql = """
+            CREATE TABLE recent_plays(song_id TEXT, scope TEXT, played_at REAL, play_count INTEGER,
+                                      PRIMARY KEY(song_id, scope));
+            INSERT INTO recent_plays VALUES ('old', 'live', 1800000000 - 30 * 86400, 8);
+        """
+        XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(handle)
+        let db = try makeDatabase()
+        let event = PlayEvent(song: song("old"), origin: .init(.search), startedAt: now,
+                              isRepeat: false, duration: 60)
+        try await db.savePlay(event, scope: .live)
+        try assertRows("SELECT 1 FROM recent_plays WHERE play_count=9 AND score=5 AND first_played_at IS NULL", count: 1)
+        try assertRows("SELECT 1 FROM play_events", count: 1)
+    }
+
+    private func assertRows(_ sql: String, count: Int, line: UInt = #line) throws {
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(directory.appendingPathComponent("music.sqlite3").path, &handle), SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        var statement: OpaquePointer?
+        XCTAssertEqual(sqlite3_prepare_v2(handle, "SELECT COUNT(*) FROM (" + sql + ")", -1, &statement, nil), SQLITE_OK)
+        defer { sqlite3_finalize(statement) }
+        XCTAssertEqual(sqlite3_step(statement), SQLITE_ROW)
+        XCTAssertEqual(Int(sqlite3_column_int(statement, 0)), count, line: line)
+    }
+
+    func testClockExcludesPauseAndSnapshotsDoNotRestartIt() {
+        var clock = ListeningClock(event: PlayEvent(song: song("1"), origin: .init(.library),
+                                                  startedAt: Date(), isRepeat: false, duration: 60))
+        clock.resume(at: 1)
+        clock.resume(at: 2)
+        XCTAssertEqual(clock.snapshot(at: 5, duration: 60).playedSeconds, 4)
+        clock.pause(at: 11)
+        clock.resume(at: 51)
+        XCTAssertEqual(clock.snapshot(at: 55, duration: 60).playedSeconds, 14)
     }
 
     func testHomeRankingDecaysCountsAndFallsBackToSize() {

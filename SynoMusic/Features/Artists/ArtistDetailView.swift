@@ -77,6 +77,7 @@ struct ArtistDetailView: View {
             SongList(
                 songs: Array(songs.prefix(10)),
                 context: songs,
+                origin: .init(.artist, id: artist.id),
                 showAlbum: true
             )
         }
@@ -132,12 +133,12 @@ struct ArtistSongsView: View {
                 InlineSearchField(text: $query, placeholder: "Search songs by \(artist.name)")
 
                 HStack(spacing: 10) {
-                    PlayAllButton { model.playAll(songs) }
-                    ShuffleButton { model.playAll(songs, shuffled: true) }
+                    PlayAllButton { model.playAll(songs, origin: .init(.artist, id: artist.id)) }
+                    ShuffleButton { model.playAll(songs, shuffled: true, origin: .init(.artist, id: artist.id)) }
                     Spacer()
                 }
 
-                SongList(songs: songs, showAlbum: true)
+                SongList(songs: songs, origin: .init(.artist, id: artist.id), showAlbum: true)
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 28)

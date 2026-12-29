@@ -125,7 +125,7 @@ struct AlbumDetailView: View {
     }
 
     private var songList: some View {
-        SongList(songs: songs, showAlbum: false)
+        SongList(songs: songs, origin: .init(.album, id: album.id), showAlbum: false)
     }
 
     private var albumInfo: String {

@@ -80,6 +80,7 @@ struct RootView: View {
             if phase == .active {
                 model.refreshArtworkIfNeeded()
             } else if phase == .background {
+                model.player.checkpointPlayback()
                 model.persistPlaybackState()
             }
         }

@@ -198,7 +198,7 @@ private struct HomeQuickPlaySection: View {
     private var favoritesButton: some View {
         Button {
             Haptics.tap()
-            model.playAll(model.favorites)
+            model.playAll(model.favorites, origin: .init(.favorites))
         } label: {
             HomeQuickPlayCard(
                 kind: .favorites,
@@ -232,7 +232,7 @@ private struct HomeQuickPlaySection: View {
     private var recentlyAddedButton: some View {
         Button {
             Haptics.tap()
-            model.playAll(model.recentlyAddedForPlayback)
+            model.playAll(model.recentlyAddedForPlayback, origin: .init(.recentlyAdded))
         } label: {
             HomeQuickPlayCard(
                 kind: .recent,
@@ -258,7 +258,7 @@ private struct HomeQuickPlaySection: View {
             }
             model.showPlayer = true
         } else {
-            model.play(song, context: model.recentSongs)
+            model.play(song, context: model.recentSongs, origin: .init(.recent))
         }
     }
 

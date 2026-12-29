@@ -8,10 +8,12 @@ public struct HomeListening: Sendable {
 
     public init() {}
 
-    mutating func add(_ song: Song, count: Int, lastPlayed: Date, now: Date) {
-        // History stores one timestamp per song, so decay its cumulative count together.
-        let age = max(0, now.timeIntervalSince(lastPlayed))
-        let score = Double(count) * exp2(-age / (30 * 86_400))
+    static func decay(_ score: Double, from date: Date, to now: Date) -> Double {
+        score * exp2(-max(0, now.timeIntervalSince(date)) / (30 * 86_400))
+    }
+
+    mutating func add(_ song: Song, count: Double, lastPlayed: Date, now: Date) {
+        let score = Self.decay(count, from: lastPlayed, to: now)
         songs[song.id] = score
         albums[song.albumKey, default: 0] += score
         artists[song.artistKey, default: 0] += score

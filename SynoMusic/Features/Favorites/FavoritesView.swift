@@ -68,7 +68,7 @@ struct FavoritesView: View {
                         .foregroundStyle(.white.opacity(0.65))
                     HStack(spacing: 10) {
                         Button {
-                            model.playAll(model.favorites)
+                            model.playAll(model.favorites, origin: .init(.favorites))
                         } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: "play.fill").font(.system(size: 9, weight: .bold))
@@ -83,7 +83,7 @@ struct FavoritesView: View {
                         .buttonStyle(PressableButtonStyle())
 
                         Button {
-                            model.playAll(model.favorites, shuffled: true)
+                            model.playAll(model.favorites, shuffled: true, origin: .init(.favorites))
                         } label: {
                             Image(systemName: "shuffle")
                                 .font(.system(size: 12, weight: .bold))
@@ -106,7 +106,7 @@ struct FavoritesView: View {
     }
 
     private var songList: some View {
-        SongList(songs: filtered, showAlbum: true)
+        SongList(songs: filtered, origin: .init(.favorites), showAlbum: true)
             .padding(.vertical, 2)
     }
 }

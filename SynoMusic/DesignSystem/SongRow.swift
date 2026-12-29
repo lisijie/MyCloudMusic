@@ -9,6 +9,7 @@ enum SongRowDensity {
 struct SongRow: View {
     let song: Song
     var context: [Song]?
+    var origin: PlayOrigin = .init(.library)
     var index: Int?
     var showCover: Bool = true
     var showAlbum: Bool = false
@@ -195,7 +196,7 @@ struct SongRow: View {
                 if let onTap {
                     onTap()
                 } else {
-                    model.play(song, context: context)
+                    model.play(song, context: context, origin: origin)
                 }
             }
         }
@@ -335,6 +336,7 @@ struct SongRow: View {
 struct SongList: View {
     let songs: [Song]
     var context: [Song]?
+    var origin: PlayOrigin = .init(.library)
     var showsIndex: Bool = false
     var showAlbum: Bool = true
     var showFavorite: Bool = false
@@ -353,6 +355,7 @@ struct SongList: View {
                     SongRow(
                         song: song,
                         context: context ?? songs,
+                        origin: origin,
                         index: showsIndex ? index + 1 : nil,
                         showAlbum: showAlbum,
                         showFavorite: showFavorite,

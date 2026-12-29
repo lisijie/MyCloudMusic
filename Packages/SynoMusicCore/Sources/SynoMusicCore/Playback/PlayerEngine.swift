@@ -40,7 +40,7 @@ public final class PlayerEngine {
     }
 
     public var onTrackChanged: ((Song) -> Void)?
-    public var onPlaybackRecorded: ((Song) -> Void)?
+    public var onPlaybackRecorded: ((PlayEvent) -> Void)?
     /// Called after a playable source is resolved. Local cache sources are
     /// included so callers can distinguish them by `source.url.isFileURL`.
     public var onSourceResolved: ((Song, StreamSource) -> Void)?
@@ -69,7 +69,8 @@ public final class PlayerEngine {
     private var endObserver: NSObjectProtocol?
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
-    private var hasRecordedCurrentTrack = false
+    @ObservationIgnored private var listening: ListeningClock?
+    private var origin = PlayOrigin(.queue)
 
     public init(
         resolveSource: @escaping @Sendable (Song) async throws -> StreamSource,
@@ -88,8 +89,9 @@ public final class PlayerEngine {
     // MARK: - Public transport
 
     /// Replaces the queue and starts playing at `index`.
-    public func play(songs: [Song], startingAt index: Int, shuffle: Bool? = nil) {
+    public func play(songs: [Song], startingAt index: Int, shuffle: Bool? = nil, origin: PlayOrigin = .init(.library)) {
         guard songs.indices.contains(index) else { return }
+        self.origin = origin
         queue.setQueue(songs, startingAt: index, shuffle: shuffle)
         loadCurrent(autoPlay: true)
         publishSnapshot()
@@ -105,8 +107,9 @@ public final class PlayerEngine {
 
     /// Replaces the queue with a shuffled order and starts at a random track,
     /// so a "shuffle all" action never introduces the first song by default.
-    public func playShuffled(_ songs: [Song]) {
+    public func playShuffled(_ songs: [Song], origin: PlayOrigin = .init(.library)) {
         guard let startIndex = songs.indices.randomElement() else { return }
+        self.origin = origin
         queue.setQueue(songs, startingAt: startIndex, shuffle: true)
         loadCurrent(autoPlay: true)
     }
@@ -144,16 +147,18 @@ public final class PlayerEngine {
         activateAudioSession()
         player.play()
         status = .playing
-        recordPlaybackIfNeeded()
     }
 
     public func pause() {
+        listening?.pause(at: ProcessInfo.processInfo.systemUptime)
+        checkpointPlayback()
         player.pause()
         if status == .playing { status = .paused }
         publishSnapshot()
     }
 
     public func next() {
+        finishPlayback(skipped: true)
         if queue.advance(userInitiated: true) != nil {
             loadCurrent(autoPlay: status.isPlaying || status == .loading)
         } else {
@@ -255,12 +260,16 @@ public final class PlayerEngine {
     }
 
     public func snapshot() -> PlaybackSnapshot {
-        PlaybackSnapshot(queue: queue, position: currentTime)
+        var result = PlaybackSnapshot(queue: queue, position: currentTime)
+        result.origin = origin
+        return result
     }
 
     /// Restores transport state without starting audio unexpectedly.
     public func restore(_ snapshot: PlaybackSnapshot) {
         guard snapshot.queue.current != nil else { return }
+        finishPlayback()
+        origin = snapshot.origin ?? PlayOrigin(.queue)
         queue = snapshot.queue
         loadTask?.cancel()
         detachItem()
@@ -273,6 +282,7 @@ public final class PlayerEngine {
     }
 
     public func stopAndClear(discardSnapshot: Bool = true) {
+        finishPlayback()
         loadTask?.cancel()
         pendingRestorePosition = nil
         updatePrefetch(nil)
@@ -284,7 +294,6 @@ public final class PlayerEngine {
         currentSourceURL = nil
         setBuffering(false)
         queue.clear()
-        hasRecordedCurrentTrack = false
         itemStatusObservation = nil
         timeControlObservation = nil
         if discardSnapshot {
@@ -295,6 +304,7 @@ public final class PlayerEngine {
     // MARK: - Loading
 
     private func loadCurrent(autoPlay: Bool) {
+        finishPlayback(skipped: true)
         guard let song = currentSong else {
             stopAndClear()
             return
@@ -304,6 +314,7 @@ public final class PlayerEngine {
     }
 
     private func load(_ song: Song, autoPlay: Bool) {
+        finishPlayback()
         loadTask?.cancel()
         detachItem()
         updatePrefetch(nil)
@@ -314,10 +325,8 @@ public final class PlayerEngine {
         duration = song.duration
         setBuffering(true)
         currentSourceURL = nil
-        hasRecordedCurrentTrack = false
         onTrackChanged?(song)
         publishSnapshot()
-        recordPlaybackIfNeeded()
 
         loadTask = Task { [weak self] in
             guard let self else { return }
@@ -469,9 +478,10 @@ public final class PlayerEngine {
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
             queue: .main
-        ) { [weak self] _ in
+        ) { [weak self, weak item] _ in
             Task { @MainActor [weak self] in
-                self?.trackDidFinish()
+                guard let self, let item, self.player.currentItem === item else { return }
+                self.trackDidFinish()
             }
         }
     }
@@ -507,9 +517,13 @@ public final class PlayerEngine {
     }
 
     private func observePlayerTimeControl() {
-        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+        guard let item = player.currentItem else { return }
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self, weak item] player, _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, let item, player.currentItem === item else { return }
+                if player.timeControlStatus != .playing {
+                    self.listening?.pause(at: ProcessInfo.processInfo.systemUptime)
+                }
                 switch player.timeControlStatus {
                 case .playing:
                     self.status = .playing
@@ -573,6 +587,7 @@ public final class PlayerEngine {
     }
 
     private func trackDidFinish() {
+        finishPlayback()
         if queue.repeatMode == .one {
             seek(to: 0)
             resume()
@@ -589,9 +604,27 @@ public final class PlayerEngine {
     }
 
     private func recordPlaybackIfNeeded() {
-        guard !hasRecordedCurrentTrack, let song = currentSong else { return }
-        hasRecordedCurrentTrack = true
-        onPlaybackRecorded?(song)
+        guard let song = currentSong else { return }
+        if listening == nil {
+            let event = PlayEvent(song: song, origin: origin, startedAt: Date(),
+                                  isRepeat: queue.repeatMode == .one, duration: duration)
+            listening = ListeningClock(event: event)
+            onPlaybackRecorded?(event)
+        }
+        listening?.resume(at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    public func checkpointPlayback() {
+        guard let event = listening?.snapshot(at: ProcessInfo.processInfo.systemUptime, duration: duration) else { return }
+        onPlaybackRecorded?(event)
+    }
+
+    private func finishPlayback(skipped: Bool = false) {
+        guard var event = listening?.snapshot(at: ProcessInfo.processInfo.systemUptime, duration: duration) else { return }
+        listening = nil
+        event.skipped = skipped
+        event.finished = true
+        onPlaybackRecorded?(event)
     }
 
     // MARK: - Audio session
