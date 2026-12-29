@@ -487,6 +487,69 @@ public actor MusicDatabase {
 
     // MARK: - Recent plays
 
+    public func listeningDay(scope: LibraryScope, date: Date, calendar: Calendar = .current) throws -> [ListeningProfile.Play] {
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
+        let query = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT e.id, e.started_at, s.title, s.artist, s.album_artist, e.played_seconds
+            FROM play_events e JOIN songs s ON s.id = e.song_id
+            WHERE e.scope = ? AND e.started_at >= ? AND e.started_at < ?
+            ORDER BY e.started_at DESC
+        """)
+        query.bind(1, scope.rawValue)
+        query.bind(2, day.start)
+        query.bind(3, day.end)
+        var result = [ListeningProfile.Play]()
+        while try query.step() {
+            guard let date = query.date(1) else { continue }
+            let artist = query.text(3)
+            result.append(.init(id: query.text(0), date: date, title: query.text(2),
+                                artist: artist.isEmpty ? query.text(4) : artist, seconds: query.double(5)))
+        }
+        return result
+    }
+
+    public func listeningProfile(scope: LibraryScope, period: ListeningPeriod, songs: [Song],
+                                 now: Date = Date(), calendar: Calendar = .current) throws -> ListeningProfile {
+        let start = period.start(at: now, calendar: calendar)
+        let totals = start == nil ? """
+            SELECT song_id, play_count, total_seconds FROM recent_plays WHERE scope = ?
+            """ : """
+            SELECT song_id, COUNT(*), SUM(played_seconds) FROM play_events
+            WHERE scope = ? AND started_at >= ? AND started_at <= ? GROUP BY song_id
+            """
+        let query = try SQLiteStatement(database: connection.handle, sql: """
+            WITH totals(song_id, plays, seconds) AS (\(totals))
+            SELECT s.id, s.title, s.artist, s.album, s.album_artist, t.plays, t.seconds
+            FROM totals t JOIN songs s ON s.id = t.song_id
+        """)
+        query.bind(1, scope.rawValue)
+        if let start {
+            query.bind(2, start)
+            query.bind(3, now)
+        }
+        var rows = [(Song, Int, Double)]()
+        while try query.step() {
+            let song = Song(id: query.text(0), title: query.text(1), artist: query.text(2),
+                            album: query.text(3), albumArtist: query.text(4))
+            rows.append((song, query.int(5), query.double(6)))
+        }
+        var result = ListeningProfile(rows: rows, library: Set(songs.map(\.id)))
+        let events = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT started_at, played_seconds FROM play_events
+            WHERE scope = ? AND started_at >= ? AND started_at <= ?
+        """)
+        events.bind(1, scope.rawValue)
+        let first = calendar.date(byAdding: .day, value: -34, to: calendar.startOfDay(for: now)) ?? now
+        events.bind(2, first)
+        events.bind(3, now)
+        while try events.step() {
+            if let date = events.date(0) {
+                result.days[calendar.startOfDay(for: date), default: 0] += events.double(1)
+            }
+        }
+        return result
+    }
+
     public func homeListening(scope: LibraryScope) throws -> HomeListening {
         var result = HomeListening()
         let now = Date()

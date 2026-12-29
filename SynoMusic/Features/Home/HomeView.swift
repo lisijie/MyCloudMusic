@@ -123,6 +123,19 @@ private struct HomeHeader: View {
                     .foregroundStyle(AppTheme.secondaryText(scheme))
             }
             Spacer()
+            NavigationLink {
+                ListeningProfileView()
+            } label: {
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryText(scheme))
+                    .frame(width: 36, height: 36)
+                    .background(AppTheme.elevated(scheme), in: Circle())
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Listening profile")
+            .accessibilityIdentifier("homeListeningProfile")
             Button {
                 model.showSearch = true
             } label: {

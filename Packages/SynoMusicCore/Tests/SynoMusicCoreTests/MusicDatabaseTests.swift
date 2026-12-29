@@ -23,6 +23,52 @@ final class MusicDatabaseTests: XCTestCase {
         try MusicDatabase(directory: directory)
     }
 
+    func testListeningProfilePeriodsRankingsAndLocalDays() async throws {
+        let db = try makeDatabase()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 8 * 3600))
+        let day = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 3)))
+        let a = song("a")
+        let b = song("b")
+        let removed = song("removed", artist: "Other")
+        func record(_ track: Song, _ offset: Double, _ seconds: Double, scope: LibraryScope = .live) async throws {
+            var event = PlayEvent(song: track, origin: .init(.library), startedAt: day.addingTimeInterval(offset),
+                                  isRepeat: false, duration: 60)
+            event.finished = true
+            event.playedSeconds = seconds
+            try await db.savePlay(event, scope: scope)
+        }
+        try await record(a, 0, 20)
+        try await record(b, 60, 30)
+        try await record(a, -1, 15)
+        try await record(removed, -6 * 86400, 5)
+        try await record(b, -6 * 86400 - 1, 10)
+        try await record(a, -31 * 86400, 60)
+        try await record(a, 30, 40, scope: .demo)
+        func profile(_ period: ListeningPeriod) async throws -> ListeningProfile {
+            try await db.listeningProfile(scope: .live, period: period, songs: [a, b, song("never")],
+                                          now: day.addingTimeInterval(120), calendar: calendar)
+        }
+        let week = try await profile(.week)
+        XCTAssertEqual(week.plays, 4)
+        XCTAssertEqual(week.seconds, 70)
+        XCTAssertEqual(week.tracks.first?.id, "a")
+        XCTAssertEqual(week.artists.first?.plays, 3)
+        XCTAssertEqual(week.albums.first?.plays, 4)
+        XCTAssertEqual(week.explored, 2)
+        XCTAssertEqual(week.librarySize, 3)
+        XCTAssertEqual(week.days[day], 50)
+        let year = try await profile(.year)
+        let month = try await profile(.month)
+        let all = try await profile(.lifetime)
+        XCTAssertEqual(year.plays, 3)
+        XCTAssertEqual(month.plays, 5)
+        XCTAssertEqual(all.plays, 6)
+        XCTAssertEqual(all.seconds, 140)
+        let events = try await db.listeningDay(scope: .live, date: day, calendar: calendar)
+        XCTAssertEqual(events.map(\.seconds), [30, 20])
+    }
+
     func testPlaybackCheckpointsAndScope() async throws {
         let db = try makeDatabase()
         let track = song("1")

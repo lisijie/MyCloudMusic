@@ -1605,6 +1605,20 @@ final class AppModel {
         lyricsLoading = false
     }
 
+    func listeningProfile(_ period: ListeningPeriod) async throws -> ListeningProfile {
+        let scope = activeScope
+        if let event = player.currentPlayEvent { await recordPlayback(event, scope: scope) }
+        guard scope == activeScope else { throw CancellationError() }
+        return try await database.listeningProfile(scope: scope, period: period, songs: library.songs)
+    }
+
+    func listeningDay(_ date: Date) async throws -> [ListeningProfile.Play] {
+        let scope = activeScope
+        if let event = player.currentPlayEvent { await recordPlayback(event, scope: scope) }
+        guard scope == activeScope else { throw CancellationError() }
+        return try await database.listeningDay(scope: scope, date: date)
+    }
+
     private func recordPlayback(_ event: PlayEvent, scope: LibraryScope) async {
         let generation = syncGeneration
         guard (try? await database.savePlay(event, scope: scope)) == true else { return }

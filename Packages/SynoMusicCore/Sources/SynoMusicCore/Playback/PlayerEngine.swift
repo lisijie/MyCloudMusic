@@ -614,8 +614,12 @@ public final class PlayerEngine {
         listening?.resume(at: ProcessInfo.processInfo.systemUptime)
     }
 
+    public var currentPlayEvent: PlayEvent? {
+        listening?.snapshot(at: ProcessInfo.processInfo.systemUptime, duration: duration)
+    }
+
     public func checkpointPlayback() {
-        guard let event = listening?.snapshot(at: ProcessInfo.processInfo.systemUptime, duration: duration) else { return }
+        guard let event = currentPlayEvent else { return }
         onPlaybackRecorded?(event)
     }
 
