@@ -22,6 +22,38 @@ final class MusicDatabaseTests: XCTestCase {
         try MusicDatabase(directory: directory)
     }
 
+    func testHomeRankingDecaysCountsAndFallsBackToSize() {
+        let now = Date()
+        let old = Song(id: "old", title: "", artist: "Old", album: "Old")
+        let fresh = Song(id: "new", title: "", artist: "New", album: "New")
+        let tracks = [old, fresh, Song(id: "extra", title: "", artist: "Old", album: "Old")]
+        let albums = LibraryIndex.albums(from: tracks)
+        let artists = LibraryIndex.artists(from: tracks)
+        var listening = HomeListening()
+        XCTAssertEqual(listening.rankedAlbums(albums).first?.name, "Old")
+        XCTAssertEqual(listening.rankedArtists(artists).first?.name, "Old")
+        listening.add(old, count: 4, lastPlayed: now.addingTimeInterval(-30 * 86400), now: now)
+        listening.add(fresh, count: 3, lastPlayed: now, now: now)
+        XCTAssertEqual(listening.rankedAlbums(albums).first?.name, "New")
+        XCTAssertEqual(listening.rankedArtists(artists).first?.name, "New")
+    }
+
+    func testHomeListeningIncludesPersistedPlaylistsAndRespectsScope() async throws {
+        let db = try makeDatabase()
+        let track = song("played")
+        let local = try await db.createLocalPlaylist(named: "Local", songs: [track], scope: .live)
+        let remote = Playlist(id: "remote", name: "Remote", songCount: 1)
+        let large = Playlist(id: "large", name: "Large", songCount: 99)
+        let items = [large, remote, local]
+        try await db.savePlaylistSongs(playlistID: remote.id, songs: [track])
+        try await db.recordPlay(track, scope: .live)
+        let live = try await db.homeListening(scope: .live)
+        let demo = try await db.homeListening(scope: .demo)
+        XCTAssertEqual(live.rankedPlaylists(items).map(\.id), [local.id, remote.id, large.id])
+        XCTAssertEqual(live.rankedPlaylists(items, cached: [local.id: []]).first?.id, remote.id)
+        XCTAssertEqual(demo.rankedPlaylists(items).first?.id, large.id)
+    }
+
     func testLibrarySyncRepairsOnlyUniqueLocalPlaylistReferencesInOrder() async throws {
         let database = try makeDatabase()
         let moved = song("old", title: "Moved")

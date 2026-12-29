@@ -107,6 +107,7 @@ final class AppModel {
     var favorites: [Song] = []
     var favoriteIDs: Set<String> = []
     var recentSongs: [Song] = []
+    private(set) var homeListening = HomeListening()
     var lastPlayedAt: Date?
     var cachedSongs: [Song] = []
     var localPlaylists: [Playlist] = []
@@ -512,6 +513,7 @@ final class AppModel {
         favorites = []
         favoriteIDs = []
         recentSongs = []
+        homeListening = HomeListening()
         lastPlayedAt = nil
         localPlaylists = []
         syncedPlaylistIDs = []
@@ -725,12 +727,14 @@ final class AppModel {
             let loadedRecent = try await database.recent(limit: 30, scope: scope)
             let loadedLastPlayedAt = try await database.lastPlayedAt(scope: scope)
             let loadedPlaylists = try await database.localPlaylists(scope: scope)
+            let listening = try? await database.homeListening(scope: scope)
             let loadedFavoriteIDs = Set(loadedFavorites.map(\.id))
             guard generation == syncGeneration, namespace == artworkNamespace else { return }
             syncedPlaylistIDs = remoteIDs
             favorites = loadedFavorites
             favoriteIDs = loadedFavoriteIDs
             recentSongs = loadedRecent
+            homeListening = listening ?? HomeListening()
             lastPlayedAt = loadedLastPlayedAt
             localPlaylists = loadedPlaylists
             scheduleFavoriteAudioCaching(loadedFavorites, generation: generation, namespace: namespace)
@@ -739,6 +743,7 @@ final class AppModel {
             favorites = []
             favoriteIDs = []
             recentSongs = []
+            homeListening = HomeListening()
             lastPlayedAt = nil
             localPlaylists = []
             syncedPlaylistIDs = []
@@ -1291,6 +1296,9 @@ final class AppModel {
         let generation = syncGeneration
         if let refreshed = try? await database.localPlaylists(scope: activeScope), generation == syncGeneration {
             localPlaylists = refreshed
+            if let listening = try? await database.homeListening(scope: activeScope), generation == syncGeneration {
+                homeListening = listening
+            }
         }
     }
 
@@ -1571,10 +1579,14 @@ final class AppModel {
     }
 
     private func recordPlayback(_ song: Song) async {
-        try? await database.recordPlay(song, scope: activeScope)
-        if let recent = try? await database.recent(limit: 30, scope: activeScope) {
-            recentSongs = recent
-        }
+        let scope = activeScope
+        let generation = syncGeneration
+        try? await database.recordPlay(song, scope: scope)
+        let recent = try? await database.recent(limit: 30, scope: scope)
+        let listening = try? await database.homeListening(scope: scope)
+        guard generation == syncGeneration, scope == activeScope else { return }
+        if let recent { recentSongs = recent }
+        if let listening { homeListening = listening }
         lastPlayedAt = Date()
     }
 
@@ -1681,6 +1693,16 @@ final class AppModel {
 
     var homePlaylists: [Playlist] {
         [favoritesPlaylist] + playlists
+    }
+
+    var topPlaylists: [Playlist] {
+        var cached = playlistSongsCache
+        if connection.isDemo {
+            for playlist in library.playlists {
+                cached[playlist.id] = DemoContent.songs(in: playlist)
+            }
+        }
+        return homeListening.rankedPlaylists(playlists, cached: cached)
     }
 
     var homeArtworkSongs: [Song] { summary.homeArtworkSongs }

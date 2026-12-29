@@ -472,6 +472,39 @@ public actor MusicDatabase {
 
     // MARK: - Recent plays
 
+    public func homeListening(scope: LibraryScope) throws -> HomeListening {
+        var result = HomeListening()
+        let now = Date()
+        let plays = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT s.id, s.artist, s.album, s.album_artist, r.play_count, r.played_at
+            FROM recent_plays r JOIN songs s ON s.id = r.song_id
+            WHERE r.scope = ?
+        """)
+        plays.bind(1, scope.rawValue)
+        while try plays.step() {
+            guard let date = plays.date(5) else { continue }
+            let song = Song(id: plays.text(0), title: "", artist: plays.text(1),
+                            album: plays.text(2), albumArtist: plays.text(3))
+            result.add(song, count: plays.int(4), lastPlayed: date, now: now)
+        }
+        let members = try SQLiteStatement(database: connection.handle, sql: """
+            SELECT ps.playlist_id, ps.song_id FROM local_playlist_songs ps
+            JOIN local_playlists p ON p.id = ps.playlist_id
+            JOIN recent_plays r ON r.song_id = ps.song_id AND r.scope = p.scope
+            WHERE p.scope = ?
+            UNION
+            SELECT ps.playlist_id, ps.song_id FROM playlist_songs ps
+            JOIN recent_plays r ON r.song_id = ps.song_id
+            WHERE r.scope = ? AND r.scope = 'live'
+        """)
+        members.bind(1, scope.rawValue)
+        members.bind(2, scope.rawValue)
+        while try members.step() {
+            result.include(songID: members.text(1), inPlaylist: members.text(0))
+        }
+        return result
+    }
+
     public func recent(limit: Int = 30, scope: LibraryScope) throws -> [Song] {
         let statement = try SQLiteStatement(database: connection.handle, sql: """
             SELECT \(Self.songColumns)

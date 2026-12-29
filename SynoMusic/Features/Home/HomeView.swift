@@ -312,20 +312,15 @@ private struct HomeQuickPlaySection: View {
     }
 }
 
+private let homeTopItemLimit = 10
+
 // MARK: - Top playlists
 
 private struct HomeTopPlaylistsSection: View {
     @Environment(AppModel.self) private var model
 
-    private var items: [Playlist] {
-        model.playlists.sorted { lhs, rhs in
-            if lhs.songCount != rhs.songCount { return lhs.songCount > rhs.songCount }
-            return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
-        }
-    }
-
     var body: some View {
-        let items = self.items
+        let items = model.topPlaylists.prefix(homeTopItemLimit)
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HomeSectionHeader(title: "Top playlists") {
@@ -363,15 +358,8 @@ private struct HomeTopAlbumsSection: View {
     @Environment(AppModel.self) private var model
     @Binding var showAllAlbums: Bool
 
-    private var items: [Album] {
-        model.albums.sorted { lhs, rhs in
-            if lhs.songCount != rhs.songCount { return lhs.songCount > rhs.songCount }
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-        }
-    }
-
     var body: some View {
-        let items = self.items
+        let items = model.homeListening.rankedAlbums(model.albums).prefix(homeTopItemLimit)
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HomeSectionHeader(title: "Top albums") {
@@ -386,7 +374,7 @@ private struct HomeTopAlbumsSection: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
-                        ForEach(Array(items.prefix(10)), id: \.id) { album in
+                        ForEach(items) { album in
                             NavigationLink(value: Route.album(album)) {
                                 HomeAlbumCard(album: album, width: 106)
                             }
@@ -409,7 +397,7 @@ private struct HomeTopArtistsSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let items = Array(model.popularArtists.prefix(12))
+        let items = model.homeListening.rankedArtists(model.artists).prefix(homeTopItemLimit)
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HomeSectionHeader(title: "Top artists") {
