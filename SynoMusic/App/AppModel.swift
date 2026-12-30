@@ -915,6 +915,30 @@ final class AppModel {
         }
     }
 
+    func handleExternalPlaybackURL(_ url: URL) {
+        guard url.scheme == "nanomusic", url.host == "play",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let command = components.queryItems?.first(where: { $0.name == "command" })?.value
+        else { return }
+        switch command {
+        case PlaybackCommand.dailyMix.rawValue:
+            playHomeMix(daily: true)
+        case PlaybackCommand.favorites.rawValue:
+            playAll(favorites, origin: .init(.favorites))
+        case PlaybackCommand.roam.rawValue:
+            playHomeMix(daily: false)
+        case "playlist":
+            let name = components.queryItems?.first(where: { $0.name == "playlist" })?.value ?? ""
+            if let playlist = playlists.first(where: {
+                $0.displayName.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }) {
+                playPlaylist(playlist)
+            }
+        default:
+            break
+        }
+    }
+
     func playPlaylist(_ playlist: Playlist, shuffled: Bool = false) {
         Task {
             let tracks = await playlistSongs(for: playlist)

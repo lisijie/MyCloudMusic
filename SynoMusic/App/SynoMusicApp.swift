@@ -13,6 +13,7 @@ struct SynoMusicApp: App {
                 .environment(\.locale, locale)
                 .preferredColorScheme(model.appearance.colorScheme)
                 .tint(AppTheme.accent)
+                .onOpenURL { model.handleExternalPlaybackURL($0) }
         }
     }
 }

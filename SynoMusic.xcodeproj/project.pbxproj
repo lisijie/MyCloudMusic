@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA0100010000000000000001 /* PlaybackCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0100010000000000000002 /* PlaybackCommands.swift */; };
+		AA0100010000000000000003 /* SynoMusicWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0100010000000000000004 /* SynoMusicWidget.swift */; };
+		AA0100010000000000000007 /* SynoMusicWidget.appex in Embed Widget */ = {isa = PBXBuildFile; fileRef = AA0100010000000000000005 /* SynoMusicWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		00C7C2201A5296B308B1DE84 /* VinylRecordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78C6E1C429D4604D0F8B0ED7 /* VinylRecordView.swift */; };
 		03927140E4773E9205593710 /* ArtistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5493E272501390BB3BF3F2 /* ArtistDetailView.swift */; };
 		05489E2BA32E0131032C74C7 /* HomeQuickPlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AAC0BB5268BBADFD51162CC /* HomeQuickPlay.swift */; };
@@ -45,6 +48,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		AA0100010000000040000001 /* Widget proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 370C0D10E524976106690400 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0100010000000020000001;
+			remoteInfo = SynoMusicWidget;
+		};
 		01002D49D651995A2A845D0C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 370C0D10E524976106690400 /* Project object */;
@@ -55,6 +65,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		AA0100010000000000000002 /* PlaybackCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackCommands.swift; sourceTree = "<group>"; };
+		AA0100010000000000000004 /* SynoMusicWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SynoMusicWidget.swift; sourceTree = "<group>"; };
+		AA0100010000000000000005 /* SynoMusicWidget.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = SynoMusicWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0100010000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		09F7ECCBD58A5F2B294F250D /* MiniPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayer.swift; sourceTree = "<group>"; };
 		0A6B1562D583624B4826E516 /* SynoMusicCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SynoMusicCore; path = Packages/SynoMusicCore; sourceTree = SOURCE_ROOT; };
 		0D5BAAD87AFD4E10D3753386 /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
@@ -95,6 +109,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		AA0100010000000010000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A8906A75887932B0927CF1C5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -197,9 +218,19 @@
 			children = (
 				08869D0B22097814F20CDA7F /* Packages */,
 				44E1650C105466154FA8B339 /* SynoMusic */,
+				AA0100010000000000000010 /* SynoMusicWidget */,
 				C392C8F9A445FE86951A5042 /* SynoMusicUITests */,
 				CAB81C2E73FA29334E9CFF17 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		AA0100010000000000000010 /* SynoMusicWidget */ = {
+			isa = PBXGroup;
+			children = (
+				AA0100010000000000000004 /* SynoMusicWidget.swift */,
+				AA0100010000000000000006 /* Info.plist */,
+			);
+			path = SynoMusicWidget;
 			sourceTree = "<group>";
 		};
 		6F78F2FA72BF9A7B988D95AE /* Onboarding */ = {
@@ -251,6 +282,7 @@
 			children = (
 				71ED32135DB62BF7DB60C709 /* AppModel.swift */,
 				0D5BAAD87AFD4E10D3753386 /* AppPreferences.swift */,
+				AA0100010000000000000002 /* PlaybackCommands.swift */,
 				0DA14CD5A0327FA2FFBE8FBE /* RootView.swift */,
 				6396BAF232FD9E23D6A0DA05 /* SynoMusicApp.swift */,
 			);
@@ -261,6 +293,7 @@
 			isa = PBXGroup;
 			children = (
 				5667AFD3BEB8300CD6EB8B5B /* SynoMusic.app */,
+				AA0100010000000000000005 /* SynoMusicWidget.appex */,
 				AE03C38F79F918E3E429B514 /* SynoMusicUITests.xctest */,
 			);
 			name = Products;
@@ -303,10 +336,12 @@
 				203D133F072DACEA3E364DF0 /* Sources */,
 				F9DAA3C490A536B4A500C301 /* Resources */,
 				A8906A75887932B0927CF1C5 /* Frameworks */,
+				AA0100010000000050000001 /* Embed Widget */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AA0100010000000050000002 /* Widget dependency */,
 			);
 			name = SynoMusic;
 			packageProductDependencies = (
@@ -315,6 +350,23 @@
 			productName = SynoMusic;
 			productReference = 5667AFD3BEB8300CD6EB8B5B /* SynoMusic.app */;
 			productType = "com.apple.product-type.application";
+		};
+		AA0100010000000020000001 /* SynoMusicWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0100010000000030000001 /* Build configuration list for SynoMusicWidget */;
+			buildPhases = (
+				AA0100010000000010000002 /* Widget Sources */,
+				AA0100010000000010000003 /* Widget Resources */,
+				AA0100010000000010000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SynoMusicWidget;
+			productName = SynoMusicWidget;
+			productReference = AA0100010000000000000005 /* SynoMusicWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		7B51D1668A717042E3576AC9 /* SynoMusicUITests */ = {
 			isa = PBXNativeTarget;
@@ -374,6 +426,7 @@
 			projectRoot = "";
 			targets = (
 				28ACD3684F3C500B313FC9FF /* SynoMusic */,
+				AA0100010000000020000001 /* SynoMusicWidget */,
 				7B51D1668A717042E3576AC9 /* SynoMusicUITests */,
 			);
 		};
@@ -392,11 +445,26 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		AA0100010000000050000001 /* Embed Widget */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA0100010000000000000007 /* SynoMusicWidget.appex in Embed Widget */,
+			);
+			name = "Embed Widget";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		203D133F072DACEA3E364DF0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0100010000000000000001 /* PlaybackCommands.swift in Sources */,
 				B13B5221FEFFB69882A9FC44 /* AlbumDetailView.swift in Sources */,
 				D157823E7A75D255AB013514 /* AllSongsView.swift in Sources */,
 				E8433F80E9E8ADCEF6B2F83E /* AppModel.swift in Sources */,
@@ -430,6 +498,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0100010000000010000002 /* Widget Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0100010000000000000003 /* SynoMusicWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0100010000000010000003 /* Widget Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C24885C97247EA4CA5B3BEE9 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -441,6 +524,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		AA0100010000000050000002 /* Widget dependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0100010000000020000001 /* SynoMusicWidget */;
+			targetProxy = AA0100010000000040000001 /* Widget proxy */;
+		};
 		325B77F0CA9AFF1376BACAE9 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 28ACD3684F3C500B313FC9FF /* SynoMusic */;
@@ -656,9 +744,52 @@
 			};
 			name = Debug;
 		};
+		AA0100010000000030000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 56FK2YC3NU;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SynoMusicWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yunxi.music.widget;
+				PRODUCT_NAME = SynoMusicWidget;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA0100010000000030000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 56FK2YC3NU;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SynoMusicWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yunxi.music.widget;
+				PRODUCT_NAME = SynoMusicWidget;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AA0100010000000030000001 /* Build configuration list for SynoMusicWidget */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0100010000000030000002 /* Debug */,
+				AA0100010000000030000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		2FF21577ACDEF1A37E80F474 /* Build configuration list for PBXNativeTarget "SynoMusic" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
