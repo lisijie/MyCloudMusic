@@ -38,7 +38,6 @@
   - 最近 35 天听歌日历与按日期查看播放足迹
 - **系统快捷入口**：
   - Siri / 快捷指令支持每日推荐、喜欢的音乐、智能漫游和指定歌单
-  - NanoMusic 桌面小组件提供每日推荐、喜欢的音乐和智能漫游入口
 - **系统集成**：后台播放、锁屏与控制中心播放信息（上一曲 / 播放暂停 / 下一曲）、远程控制、iOS 26 灵动岛封面。
 - **NAS 连接**：支持 QuickConnect ID 自动直连 / 中继、DSM 账号登录（含两步验证）、Audio Station 版本自动发现、HTTPS / 自签名证书选项、共享与个人音乐库。
 - **本地歌曲缓存**：喜欢的 NAS 歌曲优先在后台缓存，播放其他 NAS 歌曲时也会缓存音频。默认上限 500 MB，可在「我的 → 本地歌曲缓存」调整为 200 MB 至 5 GB 或手动清除。
@@ -49,9 +48,8 @@
 
 ## 本次更新
 
-- **统一播放指令**：App、Siri 和桌面小组件通过 nanomusic://play 进入同一套播放命令，播放来源和听歌统计保持一致。
+- **统一播放指令**：App 和 Siri 通过 nanomusic://play 进入同一套播放命令，播放来源和听歌统计保持一致。
 - **Siri 快捷指令**：支持播放每日推荐、喜欢的音乐、智能漫游，也可以在快捷指令编辑器中传入歌单名称。
-- **NanoMusic 桌面小组件**：新增小号和中号组件，提供 Daily、Liked、Roam 三个快捷播放入口。
 - **个人听歌档案**：新增听歌时长、播放次数、曲库探索率、分时段排行榜、35 天听歌日历和按日播放足迹。
 - **逐次播放记录**：新增播放明细与累计统计双表设计，暂停、切歌、后台保存时增量写入，避免每秒写数据库。
 - **常听排序**：专辑、歌单和歌手使用播放次数与时间衰减计算得分，每 30 天半衰。
@@ -100,7 +98,7 @@
 
 欢迎页、迷你播放器、深色模式与更多截图见 [截图图集](docs/SCREENSHOTS.md)。
 
-系统集成的命令、快捷指令和小组件说明见 [系统集成](docs/integrations.md)。
+系统集成的命令和快捷指令说明见 [系统集成](docs/integrations.md)。
 
 ## 环境要求
 
@@ -226,8 +224,6 @@ SynoMusic/                     iOS App（SwiftUI）
 ├── Services/                  NowPlaying / 锁屏、封面缓存
 └── Resources/                 Asset Catalog、App Icon、String Catalogs
 
-SynoMusicWidget/               WidgetKit 桌面小组件
-
 Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 ├── Models/                    Song / Album / Artist / Playlist / 队列 / LRC
 ├── API/                       SynologyClient、Audio Station 服务与容错解析
@@ -244,7 +240,7 @@ Packages/SynoMusicCore/        本地 Swift Package（可独立测试）
 - **封面**：自定义 `CoverImageCache`（内存 + URLCache）；无封面时根据歌曲信息生成渐变封面。
 - **多语言**：String Catalog 的源语言是英语，六种语言由系统自动选择；Core 资源包也有独立 Catalog，界面语言改变时日期、数字和错误信息使用同一 Locale。详见 [多语言说明](docs/localization.md)。
 - **听歌数据**：recent_plays 保存每首歌的累计播放统计，play_events 保存逐次播放明细；首页读取统计表，听歌档案按时间范围读取明细表。
-- **系统入口**：App Intents、Siri 快捷指令和 WidgetKit 小组件统一调用 nanomusic://play URL，由 AppModel 解析命令并建立播放队列。
+- **系统入口**：App Intents 和 Siri 快捷指令统一调用 nanomusic://play URL，由 AppModel 解析命令并建立播放队列。
 - **歌词**：Audio Station `getlyrics` 优先；缺词时可选查询 LRCLIB，按标题、歌手、专辑与时长匹配，偏好同步 LRC，并缓存到 `Application Support/SynoMusic/online-lyrics-cache.json`。解析器支持多时间戳、offset 与纯文本歌词。
 
 ### 群晖接口
